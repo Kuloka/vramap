@@ -10,8 +10,8 @@ $py tools/demo.py
 mkdir -p dist
 for t in windows/amd64 linux/amd64 linux/arm64; do
   os=${t%/*}; arch=${t#*/}; ext=; [ "$os" = windows ] && ext=.exe
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$v" -o "dist/gpuboard-$os-$arch$ext" .
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$v" -o "dist/vramap-$os-$arch$ext" .
 done
 # The same program that opens in its own window, without a console.
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$v -X main.mode=app" -o dist/gpuboard-app-windows-amd64.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$v -X main.mode=app" -o dist/vramap-app-windows-amd64.exe .
 ls -l dist

@@ -9,7 +9,7 @@ export async function chrome() {
   const exe = [process.env.CHROME, "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
     "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(f => f && fs.existsSync(f));
   if (!exe) throw new Error("no Chrome found, set CHROME to its path");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gpuboard-test-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vramap-test-"));
   const p = spawn(exe, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-extensions", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
   const gone = new Promise(r => p.on("exit", r));
   let port;

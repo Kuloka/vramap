@@ -1,4 +1,4 @@
-# gpuboard
+# vramap
 
 A live dark board that shows a home AI server: CPU, memory, model and GPUs as movable cards, joined by lines. One Go program reads the hardware and serves the page. Open source, MIT, by Kuloka.
 
@@ -8,7 +8,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `go run . -demo` opens the simulation, no GPU needed
 - `cd ui && npm ci && npm run build` checks the types and builds the page into `web/`. Do it after every change in `ui/` and commit `web/` too, `go build` embeds it
 - `cd ui && npm test` checks weights, model files and texts, `npm run e2e` drives the whole program in Chrome
-- `cd ui && npm run dev` serves the page with reload, `/api` goes to gpuboard on port 7070
+- `cd ui && npm run dev` serves the page with reload, `/api` goes to vramap on port 7070
 - `./build.sh 0.2.0` builds the page, all systems into `dist/` and the demo page into `docs/demo/index.html`
 
 ## Files
@@ -38,7 +38,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - The page uses only `react` and `react-dom`. No graph, icon or UI libraries. Ask before adding any package.
 - React renders once per reading. Fans, light, dragging and zoom write to refs in `board.ts` from one `requestAnimationFrame` loop, never through `setState`. Do not give React the attributes `board.ts` writes.
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
-- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Gpuboard` header check. Model files and SSH work only on loopback, see `private` in `main.go`.
+- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Vramap` header check. Model files and SSH work only on loopback, see `private` in `main.go`.
 - A new weight format needs a reference from ggml in `ui/test/data/make-quant.py`.
 - Never show a guess as a reading. No sensor means "no sensor".
 - Text goes into all three languages, `en`, `zh` (simplified Chinese) and `ru`. Chinese uses system fonts, Golos has no Chinese glyphs.

@@ -142,7 +142,7 @@ func ask(s *server, method, path, body string, header bool) *httptest.ResponseRe
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Host = "127.0.0.1:7070"
 	if header {
-		r.Header.Set("X-Gpuboard", "1")
+		r.Header.Set("X-Vramap", "1")
 	}
 	w := httptest.NewRecorder()
 	s.handler().ServeHTTP(w, r)
@@ -215,6 +215,6 @@ func TestIsRunning(t *testing.T) {
 	other := httptest.NewServer(http.NotFoundHandler())
 	defer other.Close()
 	if isRunning(strings.TrimPrefix(other.URL, "http://")) {
-		t.Error("another program was taken for gpuboard")
+		t.Error("another program was taken for vramap")
 	}
 }

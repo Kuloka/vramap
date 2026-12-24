@@ -1,3 +1,3 @@
-module gpuboard
+module vramap
 
 go 1.22

@@ -14,6 +14,6 @@ export default defineConfig({
       output: { entryFileNames: "app.js", assetFileNames: "[name][extname]" },
     },
   },
-  // "npm run dev" shows live data when gpuboard itself is running.
+  // "npm run dev" shows live data when vramap itself is running.
   server: { host: "127.0.0.1", proxy: { "/api": { target: "http://127.0.0.1:7070", changeOrigin: true } } },
 });

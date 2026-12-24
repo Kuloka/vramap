@@ -1,4 +1,4 @@
-// Small line icons drawn for gpuboard on a 16 by 16 field. No icon library.
+// Small line icons drawn for vramap on a 16 by 16 field. No icon library.
 const PATHS = {
   log: "M3.500 1.500H9.500L12.500 4.500V14.500H3.500ZM9.500 1.500V4.500H12.500M6 8H10M6 11H10",
   open: "M1.500 13V3H6L7.500 5H14.500V13Z",

@@ -87,7 +87,7 @@ func TestGuards(t *testing.T) {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = host
 		if hdr {
-			r.Header.Set("X-Gpuboard", "1")
+			r.Header.Set("X-Vramap", "1")
 		}
 		w := httptest.NewRecorder()
 		s.handler().ServeHTTP(w, r)

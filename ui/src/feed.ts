@@ -2,9 +2,9 @@
 import { Demo, type Scene } from "./demo";
 import type { Reading, State } from "./types";
 
-declare global { interface Window { GPUBOARD_DEMO?: boolean } }
+declare global { interface Window { VRAMAP_DEMO?: boolean } }
 
-export const isDemo = !!window.GPUBOARD_DEMO || new URLSearchParams(location.search).has("demo");
+export const isDemo = !!window.VRAMAP_DEMO || new URLSearchParams(location.search).has("demo");
 
 export interface Snapshot {
   state: State | null;
@@ -45,7 +45,7 @@ class Feed {
   /** Shows another machine over SSH, or this one for "". Returns what went wrong, or "". */
   async setMachine(address: string) {
     try {
-      const r = await fetch("api/machine", { method: "POST", headers: { "X-Gpuboard": "1" }, body: address });
+      const r = await fetch("api/machine", { method: "POST", headers: { "X-Vramap": "1" }, body: address });
       return r.ok ? "" : (await r.text()).trim() || String(r.status);
     } catch { this.offline(); return ""; }
   }

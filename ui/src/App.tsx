@@ -39,7 +39,7 @@ export function App() {
     if (/\.gguf$/i.test(f.name)) { setGguf(f); return setDialog("models"); }
     if (isDemo) return say("logDemo");
     try {
-      const r = await fetch("api/log", { method: "POST", headers: { "X-Gpuboard": "1" }, body: f });
+      const r = await fetch("api/log", { method: "POST", headers: { "X-Vramap": "1" }, body: f });
       say(r.ok ? "logOk" : "logBad");
     } catch { feed.offline(); }
   }, [say]);
@@ -67,7 +67,7 @@ export function App() {
     <>
       <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} />
       <header>
-        <h1><Logo />gpuboard</h1>
+        <h1><Logo />vramap</h1>
         <div className={bad ? "state bad" : "state"}>
           <Glyph name={bad ? "warn" : state ? "ok" : "load"} />
           <p id="status" aria-live="polite" aria-atomic="true">{(isDemo ? L.sim : state?.machine ? state.machine + ": " : "") + status}</p>

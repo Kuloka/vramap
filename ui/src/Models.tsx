@@ -16,7 +16,7 @@ interface Found { id: string; name: string; path: string; from: string; size: nu
 const serverSource = (m: Found): Source => ({
   name: m.name, size: m.size, path: m.path,
   async read(at, len, step = 0, count = 1) {
-    const r = await fetch(`api/weights?id=${m.id}&at=${at}&len=${len}&step=${step}&count=${count}`, { headers: { "X-Gpuboard": "1" } });
+    const r = await fetch(`api/weights?id=${m.id}&at=${at}&len=${len}&step=${step}&count=${count}`, { headers: { "X-Vramap": "1" } });
     if (!r.ok) throw new Error((await r.text()).trim());
     return new Uint8Array(await r.arrayBuffer());
   },
@@ -33,7 +33,7 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
   useEffect(() => {
     if (isDemo) return setFound([]);
     let off = false;
-    fetch("api/models", { headers: { "X-Gpuboard": "1" } }).then(async r => { if (off) return; if (r.ok) setFound(await r.json()); else { setDenied(true); setFound([]); } }, () => { if (!off) setFound([]); });
+    fetch("api/models", { headers: { "X-Vramap": "1" } }).then(async r => { if (off) return; if (r.ok) setFound(await r.json()); else { setDenied(true); setFound([]); } }, () => { if (!off) setFound([]); });
     return () => { off = true; };
   }, []);
   useEffect(() => { if (file) setSource({ key: "file", source: fileSource(file) }); }, [file]);

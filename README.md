@@ -1,4 +1,4 @@
-# gpuboard
+# vramap
 
 Your AI server as a live dark board in the browser. [Русский](README.ru.md)
 
@@ -10,9 +10,9 @@ Everything stays on your machine: no account, no telemetry, no outside requests.
 
 Download the file for your system and start it. The board opens at http://127.0.0.1:7070. You need an NVIDIA card with its driver.
 
-    gpuboard                      this machine
-    gpuboard -demo                a simulated server, no GPU needed
-    gpuboard -log server.log      also show where the model layers are
+    vramap                      this machine
+    vramap -demo                a simulated server, no GPU needed
+    vramap -log server.log      also show where the model layers are
 
 To get the layers, start llama.cpp with `-v` and save its output:
 
@@ -20,7 +20,7 @@ To get the layers, start llama.cpp with `-v` and save its output:
 
 You can also open the log with the button or drop it on the page.
 
-On Windows `gpuboard-app-windows-amd64.exe` is the same program that opens in its own window and stops when you close it. The window is drawn by Edge or Chrome that is already installed. `-app` does the same in the ordinary build. The files are not signed, so Windows may show a warning.
+On Windows `vramap-app-windows-amd64.exe` is the same program that opens in its own window and stops when you close it. The window is drawn by Edge or Chrome that is already installed. `-app` does the same in the ordinary build. The files are not signed, so Windows may show a warning.
 
 A model loaded in Ollama on this computer appears by itself. Ollama does not say how it split a model, so with several cards only the total is shown.
 
@@ -38,9 +38,9 @@ The same works on the demo page: the file is read by the browser and is not uplo
 
 The Connect button, or this command, shows another Linux machine over your own SSH:
 
-    gpuboard -ssh user@server
+    vramap -ssh user@server
 
-You need a login with a key. Nothing is installed there: a short shell script goes through the connection and reads `nvidia-smi` and `/proc`. Or run gpuboard on the server and use a tunnel:
+You need a login with a key. Nothing is installed there: a short shell script goes through the connection and reads `nvidia-smi` and `/proc`. Or run vramap on the server and use a tunnel:
 
     ssh -L 7070:127.0.0.1:7070 user@server
 
@@ -74,7 +74,7 @@ The page is React and TypeScript in `ui/`. To change it you need Node 22.18 or n
 
     cd ui
     npm ci
-    npm run dev          live page, takes data from a running gpuboard, or add ?demo to the address
+    npm run dev          live page, takes data from a running vramap, or add ?demo to the address
     npm run build        checks the types and builds into web/
 
     npm test             weights, model files, texts

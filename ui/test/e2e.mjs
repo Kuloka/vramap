@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { chrome, sleep } from "./browser.mjs";
 import { makeGguf } from "./make-gguf.mjs";
 
-const root = fileURLToPath(new URL("../../", import.meta.url)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gpuboard-e2e-"));
-const exe = path.join(tmp, "gpuboard.exe"), models = path.join(tmp, "models"), port = 7300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
+const root = fileURLToPath(new URL("../../", import.meta.url)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vramap-e2e-"));
+const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), port = 7300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
 fs.mkdirSync(models); fs.writeFileSync(path.join(models, "tiny.gguf"), makeGguf()); fs.writeFileSync(path.join(models, "broken.gguf"), makeGguf().subarray(0, 700));
 execFileSync("go", ["build", "-o", exe, "."], { cwd: root, stdio: "inherit" });
 const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, OLLAMA_MODELS: tmp } });

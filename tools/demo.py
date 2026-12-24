@@ -21,7 +21,7 @@ def put(tag, text):
 
 put(r'<link rel="stylesheet"[^>]*>', "<style>\n" + css + "</style>")
 put(r'<script type="module"[^>]*></script>',
-    "<script>window.GPUBOARD_DEMO = true;</script>\n<script type=\"module\">\n" + js + "</script>")
+    "<script>window.VRAMAP_DEMO = true;</script>\n<script type=\"module\">\n" + js + "</script>")
 assert css.count("url(data:") == 2 and "./app.js" not in page and "./index.css" not in page
 (root / "docs" / "demo").mkdir(parents=True, exist_ok=True)
 (root / "docs" / "demo" / "index.html").write_text(page, "utf-8", newline="\n")

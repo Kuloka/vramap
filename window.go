@@ -20,7 +20,7 @@ func showWindow(url string) bool {
 	}
 	for _, b := range browsers() {
 		// A profile of its own, so that this process lives exactly as long as the window.
-		cmd := exec.Command(b, "--app="+url, "--user-data-dir="+filepath.Join(dir, "gpuboard", "window"),
+		cmd := exec.Command(b, "--app="+url, "--user-data-dir="+filepath.Join(dir, "vramap", "window"),
 			"--window-size=1400,900", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-networking")
 		start := time.Now()
 		if cmd.Start() != nil {
@@ -34,7 +34,7 @@ func showWindow(url string) bool {
 	return false
 }
 
-// isRunning tells whether gpuboard already listens there.
+// isRunning tells whether vramap already listens there.
 func isRunning(addr string) bool {
 	c := http.Client{Timeout: time.Second, Transport: &http.Transport{Proxy: nil}}
 	r, err := c.Get("http://" + addr + "/api/hello")
@@ -43,5 +43,5 @@ func isRunning(addr string) bool {
 	}
 	defer r.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(r.Body, 64))
-	return strings.HasPrefix(string(b), "gpuboard ")
+	return strings.HasPrefix(string(b), "vramap ")
 }

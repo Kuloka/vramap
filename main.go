@@ -1,4 +1,4 @@
-// gpuboard shows an AI server as a live board in the browser.
+// vramap shows an AI server as a live board in the browser.
 package main
 
 import (
@@ -104,7 +104,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) uploadLog(w http.ResponseWriter, r *http.Request) {
 	// A custom header cannot be sent by another site without a CORS check, which this server never passes.
-	if r.Method != http.MethodPost || r.Header.Get("X-Gpuboard") != "1" {
+	if r.Method != http.MethodPost || r.Header.Get("X-Vramap") != "1" {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -148,7 +148,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 // It works on this computer only, and only for our own page, see uploadLog about the header.
 func (s *server) private(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.loopback || r.Header.Get("X-Gpuboard") != "1" {
+		if !s.loopback || r.Header.Get("X-Vramap") != "1" {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -190,7 +190,7 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/", http.FileServer(http.FS(web)))
 	mux.HandleFunc("/api/events", s.events)
 	mux.HandleFunc("/api/log", s.uploadLog)
-	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "gpuboard ", version) })
+	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vramap ", version) })
 	mux.HandleFunc("/api/machine", s.private(s.setMachine))
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
@@ -217,7 +217,7 @@ func main() {
 	ver := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *ver {
-		fmt.Println("gpuboard", version)
+		fmt.Println("vramap", version)
 		return
 	}
 	if *every < 250*time.Millisecond {
@@ -247,7 +247,7 @@ func main() {
 	if *demo {
 		url += "?demo"
 	}
-	fmt.Println("gpuboard:", url)
+	fmt.Println("vramap:", url)
 	if !s.loopback {
 		fmt.Println("warning: anyone on this network can open the board, there is no password")
 	}

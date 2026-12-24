@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111213">
 <meta name="description" content="A live board for a home AI server. See every GPU, which model layers it holds and the weights inside a GGUF file.">
-<title>gpuboard</title>
+<title>vramap</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23111213' d='M0 0h16v16H0z'/%3E%3Cpath stroke='%23ececec' fill='none' d='M4 3C10 3 6 13 12 13'/%3E%3Cpath fill='%23ececec' d='M1 1h4v4H1zM11 11h4v4h-4z'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:Golos;font-weight:400 900;src:url(golos-latin.woff2) format("woff2")}
@@ -46,21 +46,21 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
 </head>
 <body>
 <header>
-  <span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3C10 3 6 13 12 13"/><path class="solid" d="M1 1h4v4H1zM11 11h4v4h-4z"/></svg>gpuboard</span>
+  <span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3C10 3 6 13 12 13"/><path class="solid" d="M1 1h4v4H1zM11 11h4v4h-4z"/></svg>vramap</span>
   <a data-repo="" data-t="source">Source code</a>
   <div class="langs" role="group" aria-label="Language"><button data-lang="en">English</button><button data-lang="zh" lang="zh-CN">中文</button><button data-lang="ru" lang="ru">Русский</button></div>
 </header>
 <main>
   <h1 data-t="h1">See what your GPUs and your model are doing</h1>
-  <p class="lead" data-t="lead">gpuboard shows a home AI server as a live board: every card, the model layers it holds, its heat, memory and fans. It also opens the model file itself and shows the weights.</p>
+  <p class="lead" data-t="lead">vramap shows a home AI server as a live board: every card, the model layers it holds, its heat, memory and fans. It also opens the model file itself and shows the weights.</p>
   <div class="get">
-    <a class="main" data-repo="/releases/latest/download/gpuboard-app-windows-amd64.exe" data-t="win">Download for Windows</a>
-    <a data-repo="/releases/latest/download/gpuboard-linux-amd64">Linux x64</a>
-    <a data-repo="/releases/latest/download/gpuboard-linux-arm64">Linux ARM64</a>
+    <a class="main" data-repo="/releases/latest/download/vramap-app-windows-amd64.exe" data-t="win">Download for Windows</a>
+    <a data-repo="/releases/latest/download/vramap-linux-amd64">Linux x64</a>
+    <a data-repo="/releases/latest/download/vramap-linux-arm64">Linux ARM64</a>
   </div>
   <p class="small" data-t="free">Free, MIT license, one file. It needs an NVIDIA card with its driver. The program is not signed, so Windows may show a warning on the first start.</p>
 
-  <div class="demo"><iframe src="demo/" title="gpuboard demo" tabindex="-1"></iframe><button><span data-t="try">Try the board</span></button></div>
+  <div class="demo"><iframe src="demo/" title="vramap demo" tabindex="-1"></iframe><button><span data-t="try">Try the board</span></button></div>
   <p class="small" style="margin-top:12px" data-t="sim">This is a simulation of a server with three cards. Move the cards, click one, break something with the buttons below.</p>
 
   <section>
@@ -68,7 +68,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
     <dl>
       <div><dt data-t="d1">Notice a sick card</dt><dd data-t="d1t">Overheating, a card that fell off the bus and a riser that runs with fewer lanes are marked on the board as soon as the driver reports them.</dd></div>
       <div><dt data-t="d2">See where the model is</dt><dd data-t="d2t">Open a llama.cpp log and each line shows which layers its card holds. A model loaded in Ollama on the same computer appears by itself.</dd></div>
-      <div><dt data-t="d3">Check before loading</dt><dd data-t="d3t">Choose a GGUF file and a context size. gpuboard calculates how the layers fit into the free memory of your cards and writes the llama-server command.</dd></div>
+      <div><dt data-t="d3">Check before loading</dt><dd data-t="d3t">Choose a GGUF file and a context size. vramap calculates how the layers fit into the free memory of your cards and writes the llama-server command.</dd></div>
       <div><dt data-t="d4">Watch another machine</dt><dd data-t="d4t">Enter user@host and the board shows a Linux server over your own SSH. Nothing is installed on it.</dd></div>
     </dl>
   </section>
@@ -76,7 +76,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
   <section>
     <h2 data-t="h2w">Look at the weights</h2>
     <p class="mute" data-t="w1">Every tensor of the model is on one map. Choose any of them to see its weights, their spread and the exact numbers of the format it was packed in. F16, BF16, Q8, Q6_K, Q5, Q4, Q3_K, Q2_K, IQ4 and MXFP4 can be read.</p>
-    <figure><img src="weights.png" width="1906" height="1263" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in gpuboard.</figcaption></figure>
+    <figure><img src="weights.png" width="1906" height="1263" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in vramap.</figcaption></figure>
     <p><a href="demo/#models" data-t="w2">Open a .gguf file right here</a></p>
     <p class="small" data-t="w3">The file is read by your browser and is not uploaded anywhere.</p>
   </section>
@@ -87,17 +87,17 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
       <div>
         <ol>
           <li data-t="c1">Put the card in, connect its power and install the NVIDIA driver.</li>
-          <li data-t="c2">Start gpuboard. It finds all cards by itself.</li>
+          <li data-t="c2">Start vramap. It finds all cards by itself.</li>
           <li data-t="c3">If a card is missing, run this. When it is not listed here either, the problem is in the power, the riser or the driver.</li>
         </ol>
         <pre><code>nvidia-smi -L</code></pre>
       </div>
       <div>
         <p class="mute" data-t="c4">On Linux:</p>
-        <pre><code>chmod +x gpuboard-linux-amd64
-./gpuboard-linux-amd64</code></pre>
+        <pre><code>chmod +x vramap-linux-amd64
+./vramap-linux-amd64</code></pre>
         <p class="mute" data-t="c5">A server without a screen, from your own computer. It needs a login with an SSH key:</p>
-        <pre><code>gpuboard -ssh user@192.168.1.50</code></pre>
+        <pre><code>vramap -ssh user@192.168.1.50</code></pre>
       </div>
     </div>
   </section>
@@ -118,34 +118,34 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
 const T = {
   zh: {
     source: "源代码", issues: "报告问题", h1: "看清你的显卡和模型在做什么",
-    lead: "gpuboard 把家用 AI 服务器变成一块实时面板：每张显卡、它承载的模型层、温度、显存和风扇。它还能打开模型文件，直接查看权重。",
+    lead: "vramap 把家用 AI 服务器变成一块实时面板：每张显卡、它承载的模型层、温度、显存和风扇。它还能打开模型文件，直接查看权重。",
     win: "下载 Windows 版", free: "免费，MIT 许可证，单个文件。需要 NVIDIA 显卡和驱动。程序没有签名，首次启动时 Windows 可能会显示警告。",
     try: "试用面板", sim: "这是一台三卡服务器的模拟。可以移动卡片、点击查看详情，也可以用下方按钮制造故障。",
     h2what: "它能做什么",
     d1: "发现有问题的显卡", d1t: "过热、显卡掉线、转接线通道数不足，只要驱动报告，面板上就会立即标出。",
     d2: "查看模型在哪里", d2t: "打开 llama.cpp 日志，每条线会显示对应显卡承载哪些层。同一台电脑上 Ollama 已加载的模型会自动出现。",
-    d3: "加载前先检查", d3t: "选择 GGUF 文件和上下文大小，gpuboard 会计算各层如何放入空闲显存，并写出 llama-server 命令。",
+    d3: "加载前先检查", d3t: "选择 GGUF 文件和上下文大小，vramap 会计算各层如何放入空闲显存，并写出 llama-server 命令。",
     d4: "查看另一台机器", d4t: "输入 user@host，面板就会通过你自己的 SSH 显示 Linux 服务器。不会在上面安装任何东西。",
     h2w: "查看权重", w1: "模型的所有张量都在一张图上。选择任意一个，即可查看它的权重、分布和所用格式解包后的准确数值。支持 F16、BF16、Q8、Q6_K、Q5、Q4、Q3_K、Q2_K、IQ4 和 MXFP4。",
-    wcap: "在 gpuboard 中打开的 Llama 3.2 1B 第 5 层的真实权重。", w2: "在这里打开 .gguf 文件", w3: "文件由你的浏览器读取，不会上传到任何地方。",
-    h2c: "连接显卡", c1: "插好显卡，接好供电，安装 NVIDIA 驱动。", c2: "启动 gpuboard，它会自动找到所有显卡。", c3: "如果缺少某张卡，请运行下面的命令。这里也没有的话，问题出在供电、转接线或驱动。",
+    wcap: "在 vramap 中打开的 Llama 3.2 1B 第 5 层的真实权重。", w2: "在这里打开 .gguf 文件", w3: "文件由你的浏览器读取，不会上传到任何地方。",
+    h2c: "连接显卡", c1: "插好显卡，接好供电，安装 NVIDIA 驱动。", c2: "启动 vramap，它会自动找到所有显卡。", c3: "如果缺少某张卡，请运行下面的命令。这里也没有的话，问题出在供电、转接线或驱动。",
     c4: "在 Linux 上：", c5: "在你自己的电脑上查看没有显示器的服务器，需要 SSH 密钥登录：",
     h2n: "它不做什么", n1: "暂不支持 AMD 和 Intel 显卡。", n2: "已在一台装有一张 RTX 4090 的真实电脑上试用。多卡情况只用示例数据测试过。",
     n3: "线条上的光点跟随显卡负载，并非实测的 PCIe 流量。", n4: "它不运行模型，不修改频率，也不控制风扇。", n5: "不向互联网发送任何内容，没有账号，没有遥测。",
   },
   ru: {
     source: "Исходный код", issues: "Сообщить о проблеме", h1: "Видно, чем заняты твои видеокарты и модель",
-    lead: "gpuboard показывает домашний AI-сервер живой доской: каждую карту, слои модели на ней, нагрев, память и вентиляторы. А ещё открывает сам файл модели и показывает веса.",
+    lead: "vramap показывает домашний AI-сервер живой доской: каждую карту, слои модели на ней, нагрев, память и вентиляторы. А ещё открывает сам файл модели и показывает веса.",
     win: "Скачать для Windows", free: "Бесплатно, лицензия MIT, один файл. Нужна карта NVIDIA с драйвером. Программа не подписана, поэтому при первом запуске Windows может показать предупреждение.",
     try: "Попробовать доску", sim: "Это симуляция сервера с тремя картами. Двигай карточки, нажимай на них, ломай что-нибудь кнопками внизу.",
     h2what: "Что с ней можно делать",
     d1: "Заметить больную карту", d1t: "Перегрев, отвалившаяся карта и райзер с урезанными линиями отмечаются на доске, как только о них сообщит драйвер.",
     d2: "Увидеть, где лежит модель", d2t: "Открой лог llama.cpp, и каждая линия покажет, какие слои держит карта. Модель, загруженная в Ollama на этом же компьютере, появится сама.",
-    d3: "Проверить до загрузки", d3t: "Выбери файл GGUF и размер контекста. gpuboard посчитает, как слои лягут в свободную память карт, и напишет команду для llama-server.",
+    d3: "Проверить до загрузки", d3t: "Выбери файл GGUF и размер контекста. vramap посчитает, как слои лягут в свободную память карт, и напишет команду для llama-server.",
     d4: "Смотреть за другой машиной", d4t: "Введи user@host, и доска покажет Linux-сервер через твой собственный SSH. Там ничего не устанавливается.",
     h2w: "Посмотреть на веса", w1: "Все тензоры модели на одной карте. Выбери любой и увидишь его веса, разброс и точные числа того формата, в который он упакован. Читаются F16, BF16, Q8, Q6_K, Q5, Q4, Q3_K, Q2_K, IQ4 и MXFP4.",
-    wcap: "Настоящие веса Llama 3.2 1B, слой 5, открыто в gpuboard.", w2: "Открыть файл .gguf прямо здесь", w3: "Файл читает твой браузер, никуда он не загружается.",
-    h2c: "Подключить видеокарты", c1: "Вставь карту, подключи питание и поставь драйвер NVIDIA.", c2: "Запусти gpuboard. Он сам найдёт все карты.", c3: "Если карты не видно, выполни эту команду. Если её нет и здесь, дело в питании, райзере или драйвере.",
+    wcap: "Настоящие веса Llama 3.2 1B, слой 5, открыто в vramap.", w2: "Открыть файл .gguf прямо здесь", w3: "Файл читает твой браузер, никуда он не загружается.",
+    h2c: "Подключить видеокарты", c1: "Вставь карту, подключи питание и поставь драйвер NVIDIA.", c2: "Запусти vramap. Он сам найдёт все карты.", c3: "Если карты не видно, выполни эту команду. Если её нет и здесь, дело в питании, райзере или драйвере.",
     c4: "На Linux:", c5: "Сервер без монитора, со своего компьютера. Нужен вход по SSH-ключу:",
     h2n: "Чего она не делает", n1: "Карты AMD и Intel пока не поддерживаются.", n2: "Программа проверена на настоящем компьютере с одной RTX 4090. Несколько карт проверены только на примерах данных.",
     n3: "Свет на линиях идёт по загрузке карты. Это не измеренный трафик PCIe.", n4: "Она не запускает модели, не меняет частоты и не управляет вентиляторами.", n5: "В интернет ничего не отправляется. Нет ни аккаунта, ни телеметрии.",
@@ -166,7 +166,7 @@ show(first);
 // The board catches the wheel, so it is asleep until it is asked for.
 document.querySelector(".demo button").onclick = e => { e.currentTarget.remove(); frame.removeAttribute("tabindex"); frame.focus(); };
 // On GitHub Pages the address itself says which repository this is.
-const host = /^([\w-]+)\.github\.io$/.exec(location.hostname), repo = host ? host[1] + "/" + location.pathname.split("/")[1] : "Kuloka/gpuboard";
+const host = /^([\w-]+)\.github\.io$/.exec(location.hostname), repo = host ? host[1] + "/" + location.pathname.split("/")[1] : "Kuloka/vramap";
 for (const a of all("[data-repo]")) a.href = "https://github.com/" + repo + a.dataset.repo;
 </script>
 </body>
