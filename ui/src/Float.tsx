@@ -11,13 +11,13 @@ const GAP = 20, TOP = 76, isPhone = () => innerWidth <= 700;
 interface Place { x: number | null; y: number; w: number; h: number }
 
 /** A window that floats over the working board and is dragged by its title. Its place goes straight into the style, React knows nothing about it. */
-export function Float({ title, name, L, onClose, children }: { title: string; name: string; L: Text; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null), at = useRef<Place>({ x: null, y: TOP, w: 420, h: 0 }), grip = useRef<{ dx: number; dy: number; x: number; y: number; go: boolean } | null>(null);
+export function Float({ title, name, tools, L, onClose, children }: { title: string; name: string; /** Buttons in the title. */ tools?: ReactNode; L: Text; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), at = useRef<Place>({ x: null, y: TOP, w: 440, h: 0 }), grip = useRef<{ dx: number; dy: number; x: number; y: number; go: boolean } | null>(null);
 
   const put = (glide = false) => {
     const d = box.current!, p = at.current;
     if (isPhone()) { d.style.cssText = ""; return board.setRoom(name, 0); }
-    const w = Math.max(320, Math.min(p.w, innerWidth - GAP * 2)), h = Math.max(300, Math.min(p.h || 620, innerHeight - TOP - 84));
+    const w = Math.max(320, Math.min(p.w, innerWidth - GAP * 2)), h = Math.max(300, Math.min(p.h || 720, innerHeight - TOP - 84));
     const x = p.x === null ? innerWidth - w - GAP : Math.max(80 - w, Math.min(p.x, innerWidth - 80)), y = p.x === null ? TOP : Math.max(0, Math.min(p.y, innerHeight - 48));
     const old = d.getBoundingClientRect();
     Object.assign(d.style, { width: w + "px", height: h + "px", left: x + "px", top: y + "px" });
@@ -59,20 +59,20 @@ export function Float({ title, name, L, onClose, children }: { title: string; na
     if (p.x !== x || p.y + d.offsetHeight >= innerHeight) put(true);
     save();
   };
-  const dock = () => { if (!isPhone()) { at.current = { x: null, y: TOP, w: 420, h: 0 }; put(true); save(); } };
+  const dock = () => { if (!isPhone()) { at.current = { x: null, y: TOP, w: 440, h: 0 }; put(true); save(); } };
   const key = (e: KeyboardEvent) => {
-    const d = ARROWS[e.key], r = box.current!.getBoundingClientRect();
+    const d = ARROWS[e.key], b = box.current!; // offsetLeft, because the window may still be gliding
     if (e.key === "Home") { e.preventDefault(); dock(); }
-    else if (d && !isPhone()) { e.preventDefault(); at.current = { ...at.current, x: r.x + d[0], y: r.y + d[1] }; put(true); save(); }
+    else if (d && !isPhone()) { e.preventDefault(); at.current = { ...at.current, x: b.offsetLeft + d[0], y: b.offsetTop + d[1] }; put(true); save(); }
   };
   // The corner is pulled by the browser itself, the new size is read when the pointer is released.
-  const sized = () => { const d = box.current!; if (!isPhone() && !grip.current && (d.offsetWidth !== parseInt(d.style.width) || at.current.w !== d.offsetWidth || at.current.h !== d.offsetHeight)) { const r = d.getBoundingClientRect(); at.current = { x: at.current.x === null && Math.abs(r.width - at.current.w) < 2 ? null : r.x, y: r.y, w: Math.round(r.width), h: Math.round(r.height) }; put(); save(); } };
+  const sized = () => { const d = box.current!; if (!isPhone() && !grip.current && (d.offsetWidth !== parseInt(d.style.width) || at.current.w !== d.offsetWidth || at.current.h !== d.offsetHeight)) { at.current = { x: at.current.x === null && Math.abs(d.offsetWidth - at.current.w) < 2 ? null : d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight }; put(); save(); } };
   const shut = () => leave(box.current!, onClose);
 
   return (
     <div className="float" ref={box} role="dialog" aria-label={title} onPointerUp={sized} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); shut(); } }}>
       <div className="title grip" title={L.moveHint} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={dock}>
-        <h2 tabIndex={0} onKeyDown={key}>{title}</h2><button aria-label={L.close} onClick={shut}><Glyph name="close" /></button>
+        <h2 tabIndex={0} onKeyDown={key}>{title}</h2>{tools}<button aria-label={L.close} onClick={shut}><Glyph name="close" /></button>
       </div>
       {children}
     </div>

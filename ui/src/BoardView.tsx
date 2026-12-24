@@ -6,6 +6,7 @@ import { ExtraCard } from "./Extra";
 import { extras } from "./extras";
 import { isDemo } from "./feed";
 import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short } from "./gpu";
+import type { Target } from "./menus";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
 import type { Lang, Text } from "./text";
 import type { GPU, State } from "./types";
@@ -17,7 +18,7 @@ interface Props {
   L: Text;
   selected: string | null;
   onSelect: (id: string) => void;
-  onCooldown: (x: number, y: number) => void;
+  onMenu: (x: number, y: number, target: Target) => void;
 }
 
 export function BoardView(props: Props) {
@@ -63,7 +64,7 @@ export function BoardView(props: Props) {
       <Backdrop />
       <div id="world" ref={board.worldRef}>
         <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
-        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onCooldown={props.onCooldown} />)}</div>
+        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onMenu={props.onMenu} />)}</div>
       </div>
     </div>
   );

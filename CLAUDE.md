@@ -21,6 +21,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ollama.go` what Ollama has loaded, `models.go` finds .gguf files and returns their bytes by ID
 - `chat.go` test chat: lists models of Ollama and llama-server on this computer, streams one answer; the page names a server, never an address
 - `ui/src/talk.ts` the conversation, model loading and cooldown, works without the chat window; `menus.ts` what the right button offers where, `Menu.tsx` draws it
+- `ui/src/Md.tsx` draws the answer: paragraphs, lists, code; links stay plain text
 - `ui/src/extras.ts`, `Extra.tsx` notes and the control panel on the board, `drag.ts` moves cards
 - `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
 - `state.go` the data contract between the program and the page; `null` means "no sensor"

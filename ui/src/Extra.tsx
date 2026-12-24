@@ -1,9 +1,11 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { board } from "./board";
+import { ModelButton } from "./Chat";
 import { useDrag } from "./drag";
 import { extras, type Extra } from "./extras";
 import { fmt } from "./gpu";
 import { Glyph } from "./Glyph";
+import type { Target } from "./menus";
 import { talk, idOf } from "./talk";
 import type { Lang, Text } from "./text";
 
@@ -20,24 +22,24 @@ function Shell({ id, title, L, children }: { id: string; title: string; L: Text;
   );
 }
 
-export function ExtraCard({ extra, lang, L, onCooldown }: { extra: Extra; lang: Lang; L: Text; onCooldown: (x: number, y: number) => void }) {
+export function ExtraCard({ extra, lang, L, onMenu }: { extra: Extra; lang: Lang; L: Text; onMenu: (x: number, y: number, target: Target) => void }) {
   return extra.kind === "note"
     ? <Shell id={extra.id} title={L.note} L={L}><textarea value={extra.text} placeholder={L.noteHint} aria-label={L.note} onChange={e => extras.write(extra.id, e.target.value)} /></Shell>
-    : <Remote id={extra.id} lang={lang} L={L} onCooldown={onCooldown} />;
+    : <Remote id={extra.id} lang={lang} L={L} onMenu={onMenu} />;
 }
 
-function Remote({ id, lang, L, onCooldown }: { id: string; lang: Lang; L: Text; onCooldown: (x: number, y: number) => void }) {
+function Remote({ id, lang, L, onMenu }: { id: string; lang: Lang; L: Text; onMenu: (x: number, y: number, target: Target) => void }) {
   const t = useSyncExternalStore(talk.subscribe, talk.snapshot), model = t.models?.find(m => idOf(m) === t.chosen);
   const last = t.messages.findLast(m => m.speed && (m.tokens ?? 0) >= 20);
-  const what = t.working ? `${L.working}: ${t.working}` : t.busy ? L.answering : t.queued !== null || t.resting ? L.resting : model?.loaded ? last ? `${L.ready}, ${fmt(lang, last.speed!)} ${L.perSecond}` : L.ready : model ? L.notLoaded : L.chatNone;
+  const what = t.working ? t.doing === "load" ? L.loading : L.unloading : t.busy ? L.answering : t.queued !== null || t.resting ? L.resting : model?.loaded ? last ? `${L.ready}, ${fmt(lang, last.speed!)} ${L.perSecond}` : L.ready : model ? L.notLoaded : L.chatNone;
   return (
     <Shell id={id} title={L.remote} L={L}>
-      <div className="name">{model?.name ?? L.model}</div><div className="sub" aria-live="polite">{what}</div>
+      <ModelButton L={L} onMenu={onMenu} /><div className="sub" aria-live="polite">{what}</div>
       <div className="keys">
         <button className="main" disabled={!t.busy && t.queued === null} onClick={() => { talk.cancel(); talk.stop(); }}><Glyph name="stop" />{L.stop}</button>
-        <button className="main" disabled={!model || t.busy || t.queued !== null} onClick={() => void talk.send(L.chatAsk)}><Glyph name="play" />{L.check1}</button>
+        <button className="main" disabled={!model || t.busy || !!t.working || t.queued !== null} onClick={() => void talk.send(L.chatAsk)}><Glyph name="play" />{L.check1}</button>
         <button className="main" disabled={!model || model.server !== "ollama" || !!t.working} onClick={() => { if (model!.loaded) talk.stop(); void talk.put(model!, model!.loaded ? "unload" : "load"); }}><Glyph name={model?.loaded ? "eject" : "mem"} />{model?.loaded ? L.unload : L.load1}</button>
-        <button className="main" aria-haspopup="menu" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onCooldown(r.x, r.bottom + 4); }}><Glyph name="temp" />{t.limit ? t.limit + " °C" : L.cooldown}</button>
+        <button className="main" aria-haspopup="menu" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.x, r.bottom + 4, { on: "cooldown" }); }}><Glyph name="temp" />{t.limit ? t.limit + " °C" : L.cooldown}</button>
       </div>
     </Shell>
   );

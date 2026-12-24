@@ -27,6 +27,7 @@ export interface TalkState {
   queued: string | null;
   /** The model that is being loaded or unloaded. */
   working: string;
+  doing: "load" | "unload";
   /** What went wrong with loading: "down", "later" or the words of the server. */
   problem: string;
 }
@@ -38,7 +39,7 @@ export const BACK = 8;
 export const idOf = (m: ChatModel) => m.server + " " + m.name;
 
 class Talk {
-  private now: TalkState = { models: null, refused: false, chosen: "", messages: [], busy: false, draft: "", system: null, limit: LIMITS.find(l => String(l) === storage.get("cooldown")) ?? 0, resting: false, queued: null, working: "", problem: "" };
+  private now: TalkState = { models: null, refused: false, chosen: "", messages: [], busy: false, draft: "", system: null, limit: LIMITS.find(l => String(l) === storage.get("cooldown")) ?? 0, resting: false, queued: null, working: "", doing: "load", problem: "" };
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
   private heat = 0;
@@ -86,27 +87,42 @@ class Talk {
     return said;
   }
 
-  /** Loads a model or takes it out of memory. */
-  async put(m: ChatModel, action: "load" | "unload") {
-    if (this.now.working) return;
-    this.set({ working: m.name, problem: "" });
-    let problem = "";
+  private async order(m: ChatModel, doing: "load" | "unload") {
+    this.set({ working: m.name, doing });
     try {
-      const r = await fetch("api/model", { method: "POST", headers: HEAD, body: JSON.stringify({ model: m.name, action }) });
-      if (!r.ok) problem = r.status === 502 ? "down" : (await r.text()).trim();
-    } catch { problem = "down"; }
-    if (action === "load" && !problem) this.set({ chosen: idOf(m) });
+      const r = await fetch("api/model", { method: "POST", headers: HEAD, body: JSON.stringify({ model: m.name, action: doing }) });
+      if (!r.ok) return r.status === 502 ? "down" : (await r.text()).trim();
+    } catch { return "down"; }
     await this.find();
-    for (let i = 0; i < 4 && !problem && action === "unload" && this.now.models?.some(x => idOf(x) === idOf(m) && x.loaded); i++) { await new Promise(r => setTimeout(r, 400)); await this.find(); if (i === 3) problem = "later"; }
+    if (doing === "unload") for (let i = 0; this.now.models?.some(x => idOf(x) === idOf(m) && x.loaded); i++) {
+      if (i === 4) return "later";
+      await new Promise(r => setTimeout(r, 400)); await this.find();
+    }
+    return "";
+  }
+  /** Loads a model or takes it out of memory. */
+  async put(m: ChatModel, doing: "load" | "unload") {
+    if (this.now.working) return;
+    this.set({ problem: "" });
+    const problem = await this.order(m, doing);
     this.set({ working: "", problem });
   }
-  async unloadAll() { this.stop(); for (const m of this.now.models?.filter(m => m.loaded) ?? []) await this.put(m, "unload"); }
+  /** Puts a model in place of the ones that are loaded: takes them out first, so there is room for the new one. */
+  async swap(m: ChatModel) {
+    if (this.now.working) return;
+    this.stop(); this.choose(idOf(m)); this.set({ problem: "" });
+    if (m.server !== "ollama") return;
+    let problem = "";
+    for (const old of this.now.models?.filter(x => x.loaded && x.server === "ollama" && x.name !== m.name) ?? []) problem ||= await this.order(old, "unload");
+    if (!problem || problem === "later") problem = await this.order(m, "load") || problem;
+    this.set({ working: "", problem });
+  }
 
   /** force sends at once, whatever the cooldown says. */
   async send(said: string, force = false) {
     const model = this.now.models?.find(m => idOf(m) === this.now.chosen);
     said = said.trim();
-    if (!said || !model || this.now.busy) return;
+    if (!said || !model || this.now.busy || this.now.working) return;
     if (this.now.resting && !force) return this.set({ queued: said });
     storage.set("chat", this.now.chosen);
     const before: Message[] = [...this.now.messages, { role: "user", content: said }], a: Message = this.live = { role: "assistant", content: "", model: model.name };

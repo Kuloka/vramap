@@ -75,7 +75,7 @@ export function App() {
 
   const open = state && selected && (["cpu", "ram", "model"].includes(selected) || state.gpus.some(g => g.id === selected)) ? selected : null;
 
-  const openMenu = (x: number, y: number, target: Target) => { if (target.on !== "cooldown") void talk.find(); setMenu({ x, y, target }); };
+  const openMenu = (x: number, y: number, target: Target) => { void talk.find(); setMenu({ x, y, target }); };
   const rightClick = (e: MouseEvent) => {
     const at = e.target as Element, card = at.closest<HTMLElement>(".card"), said = at.closest<HTMLElement>("[data-i]");
     // Fields and selected text keep the menu of the browser with its Copy and Paste.
@@ -87,7 +87,7 @@ export function App() {
 
   return (
     <div className={isDemo ? "" : "live"} onContextMenu={rightClick}>
-      <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} onCooldown={(x, y) => openMenu(x, y, { on: "cooldown" })} />
+      <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} onMenu={openMenu} />
       <header>
         <h1><Logo />vramap</h1>
         <div className={"state" + (bad ? " bad" : "") + (hot ? " hot" : "")}>
@@ -128,11 +128,11 @@ export function App() {
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
-      {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={(x, y) => openMenu(x, y, { on: "chat" })} />}
+      {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
       {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
       {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
-        onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
+        onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
       {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
     </div>
   );

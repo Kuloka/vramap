@@ -22,6 +22,7 @@ const llama = http.createServer(async (q, r) => {
   const put = o => r.write(`data: ${JSON.stringify(o)}\n\n`), word = delta => put({ choices: [{ delta }] });
   if (said === "fail") { r.writeHead(500); return r.end('{"error":{"message":"out of memory"}}'); }
   let gone = false; r.on("close", () => { if (!r.writableEnded) cut = gone = true; });
+  if (said === "code") { for (const x of ["## Pri", "mes\n\nUse **two** loops:\n- a\n- b\n\n```py", "thon\nx = 1\n\n# not a heading\n", "```\nDone <b>"]) { word({ content: x }); await sleep(30); } return r.end("data: [DONE]\n\n"); }
   word({ reasoning_content: "hmm" }); word({ content: "При" }); await sleep(60); word({ content: "вет <b>" });
   for (let i = 0; said === "long" && i < 200 && !gone; i++) { word({ content: " more" }); await sleep(50); }
   put({ choices: [], usage: { completion_tokens: 1234 }, timings: { predicted_per_second: 56.4 } }); r.end("data: [DONE]\n\n");
@@ -31,6 +32,8 @@ const TYPE = { ".html": "text/html", ".png": "image/png", ".woff2": "font/woff2"
 const site = http.createServer((q, r) => { let f = path.join(root, "docs", new URL(q.url, "http://x").pathname); if (f.endsWith(path.sep)) f += "index.html"; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": TYPE[path.extname(f)] ?? "text/plain" }); r.end(fs.readFileSync(f)); }).listen(0, "127.0.0.1");
 for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } catch { await sleep(50); }
 
+// Other models may be there too: Ollama on this computer is found as well.
+const pickFake = async p => { await p.click(".float .pick:not(:disabled)"); await p.until("(()=>{const b=[...document.querySelectorAll('#menu button')].find(b=>b.textContent.startsWith('fake'));b?.click();return !!b})()"); await p.until("document.querySelector('.float .pick').textContent.includes('fake')"); };
 const c = await chrome(), text = s => `(document.querySelector(${JSON.stringify(s)})?.innerText ?? "")`;
 const checks = {
   async "simulation: every scene with 1, 3 and 8 cards"() {
@@ -70,6 +73,21 @@ const checks = {
     await p.click("text:broken"); await p.until("document.querySelector('dialog p.bad')");
     return p;
   },
+  async "replace the model: the old one goes out first, the choice of context stays in place"() {
+    const p = await c.page();
+    // Ollama is played by the page, so the test never touches the models of this computer.
+    await p.s("Page.addScriptToEvaluateOnNewDocument", { source: `window.orders=[];window.mem=new Set(["old"]);const real=fetch;window.fetch=async(u,o)=>{
+      if(u==="api/chat"&&!o?.method)return new Response(JSON.stringify(["old","tiny"].map(name=>({server:"ollama",name,bytes:1e9,loaded:mem.has(name)}))));
+      if(u==="api/model"){const b=JSON.parse(o.body);orders.push(b.action+" "+b.model);b.action==="load"?mem.add(b.model):mem.delete(b.model);return new Response(null,{status:204})}
+      const r=await real(u,o);return u==="api/models"?new Response(JSON.stringify((await r.json()).filter(m=>m.name.startsWith("tiny")).map(m=>({...m,name:"tiny",from:"ollama"})))):r};` });
+    await p.goto(base); await p.click("#modelsBtn"); await p.until("document.querySelector('.tabs .put')?.textContent==='Replace with this one'"); await p.click(".tabs .put"); await p.until("document.querySelector('.tabs .put')?.textContent==='Unload'"); assert.deepEqual(await p.eval("orders"), ["unload old", "load tiny"]);
+    await p.key("Escape"); await p.until("!document.querySelector('dialog')"); await p.click("#chatBtn"); await p.until("document.querySelector('.float .pick .led.on')"); await p.click(".float .pick"); await p.click("text:old"); await p.until("orders.length===4&&document.querySelector('.float .pick').textContent.includes('old')"); assert.deepEqual(await p.eval("orders.slice(2)"), ["unload tiny", "load old"]);
+    const d = await c.page({ w: 1100, h: 800 }); await d.goto(`http://127.0.0.1:${site.address().port}/demo/#models`); await d.until("document.querySelector('#modelFile')");
+    const { root: doc } = await d.s("DOM.getDocument"), { nodeId } = await d.s("DOM.querySelector", { nodeId: doc.nodeId, selector: "#modelFile" }); await d.s("DOM.setFileInputFiles", { nodeId, files: [path.join(models, "tiny.gguf")] });
+    await d.until(text("dialog") + ".includes('Tiny Test')"); await d.click("text:Will it fit"); await d.eval("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations<99).map(a=>a.finished.catch(()=>{})))");
+    const places = await d.eval("(async()=>{const s=()=>document.querySelector('.ask select'),out=new Set();for(const v of [...s().options].map(o=>o.value)){s().value=v;s().dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,40));const r=s().getBoundingClientRect();out.add([r.x,r.y,r.width].join())}return[...out]})()"); assert.equal(places.length, 1, "the choice of context moves: " + places.join(" | "));
+    return p;
+  },
   async "a file opened in the browser, without the program"() {
     const p = await c.page(); await p.goto(`http://127.0.0.1:${site.address().port}/demo/#models`); await p.until("document.querySelector('#modelFile')");
     const { root: doc } = await p.s("DOM.getDocument"), { nodeId } = await p.s("DOM.querySelector", { nodeId: doc.nodeId, selector: "#modelFile" });
@@ -79,25 +97,26 @@ const checks = {
     return p;
   },
   async "test chat: answer, speed, error, stop"() {
-    const p = await c.page(); await p.goto(base); await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))");
-    await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    const p = await c.page(); await p.goto(base); await p.click("#chatBtn"); await pickFake(p);
     const say = async t => { await p.eval("document.querySelector('textarea').focus()"); await p.s("Input.insertText", { text: t }); await p.key("Enter"); }, last = "[...document.querySelectorAll('.talk .assistant')].at(-1)";
-    await say("hi"); await p.until(`${last}?.querySelector('small')`); const a = await p.eval(last + ".innerText"); assert.match(a, /Привет <b>/); assert.match(a, /56 tokens\/s.*1,234/); assert.match(a, /Reasoning/);
+    await say("hi"); await p.until(`${last}?.querySelector('small')`); const a = await p.eval(last + ".innerText"); assert.match(a, /Привет <b>/); assert.match(a, /56 tokens\/s[\s\S]*1,234/); assert.match(a, /Reasoning/);
+    await say("code"); await p.until(`${last}.querySelector('.under')&&${last}.querySelector('pre')`);
+    assert.deepEqual(await p.eval(`[${last}.querySelector('pre').textContent,${last}.querySelector('.head2').textContent,${last}.querySelectorAll('li').length,${last}.querySelector('b').textContent,[...${last}.querySelectorAll('p')].at(-1).textContent]`), ["x = 1\n\n# not a heading", "Primes", 2, "two", "Done <b>"]);
     await say("fail"); await p.until(`${last}.innerText.includes('out of memory')`);
-    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('.card[data-talk] .layer')"); await p.click("text:Stop"); await p.until(`${last}.innerText.includes('stopped')`);
+    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('.card[data-talk] .layer')"); await p.click(".go.stop"); await p.until(`${last}.innerText.includes('stopped')`);
     for (let i = 0; i < 40 && !cut; i++) await sleep(50); assert.ok(cut, "the model goes on after Stop");
-    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("#chatMenu"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
+    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===4"); await p.click("#chatMenu"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
     return p;
   },
   async "chat window: drag, pull the corner, keyboard, place after a reload"() {
     const p = await c.page(); await p.goto(base); await p.eval("document.querySelector('#chatBtn').focus()"); await p.key("Enter"); await p.until("document.activeElement.tagName==='TEXTAREA'"); await sleep(400);
-    const at = () => p.eval("(()=>{const r=document.querySelector('.float').getBoundingClientRect();return[r.x,r.y,r.width,r.height].map(Math.round)})()"), m = (type, x, y, buttons = 0) => p.s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+    const at = () => p.eval("(async()=>{const f=document.querySelector('.float');await Promise.all(f.getAnimations().map(a=>a.finished.catch(()=>{})));const r=f.getBoundingClientRect();return[r.x,r.y,r.width,r.height].map(Math.round)})()"), m = (type, x, y, buttons = 0) => p.s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
     const drag = async (x, y, dx, dy) => { await m("mouseMoved", x, y); await m("mousePressed", x, y, 1); for (let i = 1; i <= 8; i++) await m("mouseMoved", x + dx * i / 8, y + dy * i / 8, 1); await m("mouseReleased", x + dx, y + dy); await sleep(500); };
     const home = await at(); await drag(home[0] + 150, home[1] + 20, -500, 60); const [x, y, w, h] = await at(); assert.deepEqual([x, y, w, h], [home[0] - 500, home[1] + 60, home[2], home[3]]);
     await drag(x + w - 4, y + h - 4, 80, -100); const big = await at(); assert.ok(Math.abs(big[2] - w - 80) < 6 && Math.abs(big[3] - h + 100) < 6, String(big));
     await drag(x + 100, y + 20, 0, 600); const low = await at(); assert.ok(low[1] + low[3] <= 900, "the window stays below the edge " + low);
     await p.goto(base); await p.eval("document.querySelector('#chatBtn').focus()"); await p.key("Enter"); await p.until("document.querySelector('.float')"); await sleep(400); assert.deepEqual(await at(), low);
-    await p.eval("document.querySelector('.grip h2').focus()"); await p.key("ArrowLeft"); await sleep(400); assert.equal((await at())[0], low[0] - 24); await p.key("Home"); await sleep(400); assert.deepEqual(await at(), home);
+    await p.eval("document.querySelector('.grip h2').focus()"); await p.key("ArrowLeft"); await p.key("ArrowLeft"); assert.equal((await at())[0], low[0] - 48); await p.key("Home"); await sleep(400); assert.deepEqual(await at(), home);
     await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.until("document.activeElement.id==='chatBtn'");
     return p;
   },
@@ -107,7 +126,7 @@ const checks = {
     for (const add of ["text:Add a note", "text:Add the control panel"]) { await right("document.querySelector('.card')"); await p.key("Escape"); await p.until("!document.querySelector('#menu')"); await p.eval("document.querySelector('#space').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:700,clientY:430}))"); await p.click(add); await sleep(500); }
     assert.ok(await p.eval("(()=>{const a=[...document.querySelectorAll('.card')].map(c=>c.getBoundingClientRect());return a.every((r,i)=>a.every((q,j)=>i===j||r.right<=q.left||q.right<=r.left||r.bottom<=q.top||q.bottom<=r.top))})()"), "a new element covers a card");
     await p.eval("document.querySelector('.in textarea').focus()"); await p.s("Input.insertText", { text: "dust" });
-    await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))"); await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await p.click("#chatBtn"); await pickFake(p);
     await p.click("#chatMenu"); await p.click("text:Add an instruction"); await p.until("document.activeElement.closest('.rule')"); await p.s("Input.insertText", { text: "be brief" });
     await p.eval("document.querySelector('.say textarea').focus()"); await p.s("Input.insertText", { text: "one" }); await p.key("Enter"); await p.until("document.querySelector('.assistant small')"); assert.equal(asked[0].content, "be brief"); assert.equal(asked[0].role, "system");
     await right("document.querySelector('.talk .user')"); await p.key("ArrowDown"); await p.key("ArrowDown"); await p.key("Enter"); await p.until("document.querySelector('.say textarea').value==='one'&&!document.querySelector('.talk .user')");
@@ -119,8 +138,8 @@ const checks = {
   async "cooldown: a hot card stops the answer and holds the next message"() {
     const p = await c.page();
     await p.s("Page.addScriptToEvaluateOnNewDocument", { source: `window.EventSource=class{constructor(){window.heat=t=>this.onmessage({data:JSON.stringify({time:1,version:"x",machine:"",host:{cpu:"CPU"},gpus:[{id:"a",index:0,name:"NVIDIA GeForce RTX 3090",temp:t,util:9,fan:9,memUsed:1,memTotal:9,lost:false}],model:null})});setTimeout(()=>heat(50),50)}close(){}}` });
-    await p.goto(base); await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))"); await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
-    await p.click("#chatMenu"); await p.click("text:Cooldown"); await p.click("text:70 °C"); await p.until("document.querySelector('.cards').innerText.includes('70 °C')");
+    await p.goto(base); await p.click("#chatBtn"); await pickFake(p);
+    await p.click("#chatMenu"); await p.click("text:Cooldown"); await p.click("text:70 °C"); await p.until("document.querySelector('.cool').innerText.includes('70 °C')");
     const say = async t => { await p.eval("document.querySelector('.say textarea').focus()"); await p.s("Input.insertText", { text: t }); await p.key("Enter"); }, users = "document.querySelectorAll('.talk .user:not(.queued)').length";
     await say("long"); await p.until("document.querySelector('.live .answer')?.textContent.includes('more')"); await p.eval("heat(69)"); await sleep(150); assert.ok(await p.eval("!!document.querySelector('.live')"));
     await p.eval("heat(71)"); await p.until("document.querySelector('.assistant .bad')?.textContent.includes('71 °C')");

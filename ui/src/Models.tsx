@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Command, Dialog } from "./Dialog";
 import { isDemo } from "./feed";
 import { Glyph } from "./Glyph";
@@ -6,6 +6,8 @@ import { colorOf, fmt, gb, short } from "./gpu";
 import { canPreview, fileSource, open, type Model, type Source, type Tensor } from "./gguf";
 import { command, facts, plan } from "./plan";
 import { TYPES } from "./quant";
+import { Work } from "./Chat";
+import { talk } from "./talk";
 import type { Lang, Text } from "./text";
 import type { State } from "./types";
 import { Weights } from "./Weights";
@@ -66,14 +68,14 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
           {!source && (isDemo || found?.length === 0) && <section className="empty"><Glyph name="layers" /><h3>{L.dropModel}</h3><p>{L.whatSeen}</p><button className="main" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button></section>}
           {error && <section><p className="bad">{L.badFile}: {error}</p></section>}
           {source && !model && !error && <section><p>{L.reading}</p></section>}
-          {model && <ModelView key={source?.key + model.source.name} model={model} state={state} lang={lang} L={L} />}
+          {model && <ModelView key={source?.key + model.source.name} model={model} ollama={found?.find(m => m.id === source?.key && m.from === "ollama")?.name} state={state} lang={lang} L={L} />}
         </div>
       </div>
     </Dialog>
   );
 }
 
-function ModelView({ model, state, lang, L }: { model: Model; state: State | null; lang: Lang; L: Text }) {
+function ModelView({ model, ollama, state, lang, L }: { model: Model; /** Its name in Ollama, if it is there. */ ollama?: string; state: State | null; lang: Lang; L: Text }) {
   // One tensor is open from the start, so the weights are seen without a guess where to press.
   const [tensor, setTensor] = useState<Tensor | null>(() => { const all = model.tensors.filter(t => /attn_q\.weight$/.test(t.name)); return all[all.length >> 1] ?? model.tensors.find(canPreview) ?? null; });
   const [tab, setTab] = useState<"fit" | "weights">("weights");
@@ -90,9 +92,11 @@ function ModelView({ model, state, lang, L }: { model: Model; state: State | nul
         <div className="tabs" role="group" aria-label={f.title}>
           <button aria-pressed={tab === "weights"} onClick={() => setTab("weights")}><Glyph name="weights" />{L.tabWeights}</button>
           <button aria-pressed={tab === "fit"} onClick={() => setTab("fit")}><Glyph name="gpu" />{L.tabFit}</button>
+          {ollama && <Replace name={ollama} L={L} />}
         </div>
+        {ollama && <Work L={L} />}
       </section>
-      {tab === "fit" ? <Fit f={f} model={model} state={state} lang={lang} L={L} /> : (
+      {tab === "fit" ? <Fit f={f} model={model} ollama={!!ollama} state={state} lang={lang} L={L} /> : (
         <>
           <section>
             <p>{L.mapHelp}</p>
@@ -106,17 +110,32 @@ function ModelView({ model, state, lang, L }: { model: Model; state: State | nul
   );
 }
 
-function Fit({ f, model, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; state: State | null; lang: Lang; L: Text }) {
-  const [context, setContext] = useState(Math.min(8192, f.maxContext || 8192));
+/** Loads this model in place of the one in memory, or takes it out when it is there already. */
+function Replace({ name, L }: { name: string; L: Text }) {
+  const t = useSyncExternalStore(talk.subscribe, talk.snapshot), m = t.models?.find(m => m.server === "ollama" && m.name === name);
+  if (!m) return null;
+  const others = t.models!.some(x => x.loaded && x !== m);
+  return m.loaded && !others
+    ? <button className="main put" disabled={!!t.working} onClick={() => { talk.stop(); void talk.put(m, "unload"); }}><Glyph name="eject" />{L.unload}</button>
+    : <button className="main put" disabled={!!t.working} onClick={() => void talk.swap(m)}><Glyph name="swap" />{others ? L.swapThis : L.load2}</button>;
+}
+
+function Fit({ f, model, ollama, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; ollama: boolean; state: State | null; lang: Lang; L: Text }) {
+  const [context, setContext] = useState(Math.min(8192, f.maxContext || 8192)), [without, setWithout] = useState(true);
   if (f.parts > 1) return <section><p>{L.fitSplit}</p></section>;
   if (!f.layers || !state) return null;
-  const p = plan(f, state.gpus, context), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
+  // What Ollama holds now makes room for this model. The card is known only when there is one, see ollama.go.
+  const held = !isDemo && state.model?.source === "ollama" ? state.model.devices.filter(d => d.gpu >= 0) : [];
+  const gpus = held.length && without ? state.gpus.map(g => ({ ...g, memUsed: g.memUsed === null ? null : Math.max(0, g.memUsed - held.filter(d => d.gpu === g.index).reduce((a, d) => a + d.weights + d.kv, 0)) })) : state.gpus;
+  const p = plan(f, gpus, context), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
   return (
     <section>
-      <div className="row">
-        <span className={"plain verdict"}><Glyph name={p.onGpu === p.total ? "ok" : "warn"} />{p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span>
-        <select aria-label={L.context} value={context} onChange={e => setContext(+e.target.value)}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{L.context} {fmt(lang, n)}</option>)}</select>
+      {/* The choices stay in their places, only the text under them changes its length. */}
+      <div className="ask">
+        <label>{L.context}<select aria-label={L.context} value={context} onChange={e => setContext(+e.target.value)}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{fmt(lang, n)}</option>)}</select></label>
+        {held.length > 0 && <label className="tick"><input type="checkbox" checked={without} onChange={e => setWithout(e.target.checked)} /><span>{L.without} {state.model!.name}</span></label>}
       </div>
+      <p className="plain verdict"><Glyph name={p.onGpu === p.total ? "ok" : "warn"} /><span>{p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span></p>
       <div className="fit">
         {p.shares.map(s => [
           <span key={s.gpu.id}>GPU {s.gpu.index} {short(s.gpu.name)}</span>,
@@ -125,7 +144,7 @@ function Fit({ f, model, state, lang, L }: { f: ReturnType<typeof facts>; model:
         ])}
         <span>{L.onCpu}</span><div /><span className="num">{gb(lang, p.cpu)} {L.GB}</span>
       </div>
-      <p>{isDemo && L.fitDemo + " "}{L.fitNote}</p>
+      <p>{isDemo && L.fitDemo + " "}{L.fitNote}{ollama && " " + L.ollamaCtx}</p>
       <h3>{L.command}</h3>
       <Command text={command(p, model.source.path ?? model.source.name + ".gguf", context)} L={L} />
     </section>

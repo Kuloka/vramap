@@ -7,7 +7,7 @@ import type { Items } from "./Menu";
 import { LIMITS, talk, type TalkState } from "./talk";
 import type { Lang, Text } from "./text";
 
-export type Target = { on: "board" | "chat" | "cooldown" } | { on: "card"; id: string } | { on: "extra"; id: string } | { on: "message"; i: number };
+export type Target = { on: "board" | "chat" | "cooldown" | "pick" } | { on: "card"; id: string } | { on: "extra"; id: string } | { on: "message"; i: number };
 export interface Does { x: number; y: number; details: (id: string) => void; chat: () => void; models: () => void; log: () => void }
 
 const copy = (text: string) => { void navigator.clipboard.writeText(text).catch(() => { /* the text can still be selected */ }); };
@@ -15,9 +15,10 @@ const copy = (text: string) => { void navigator.clipboard.writeText(text).catch(
 export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does: Does): Items {
   const cooldown: Items[number][] = [0, ...LIMITS].map(l => ({ label: l ? l + " °C" : L.off, checked: t.limit === l, run: () => talk.setLimit(l) }));
   const own = t.models?.filter(m => m.server === "ollama") ?? [], loaded = own.filter(m => m.loaded);
+  const pick = (t.models ?? []).map(m => ({ label: m.name, checked: t.chosen === `${m.server} ${m.name}`, note: [m.bytes && `${fmt(lang, m.bytes / 2 ** 30, 1)} ${L.GB}`, m.loaded && L.loaded].filter(Boolean).join(", "), run: () => void talk.swap(m) }));
   const ai: Items = isDemo ? [] : [
     { label: L.stopAi, icon: "stop", off: !t.busy && t.queued === null, run: () => { talk.cancel(); talk.stop(); } },
-    { label: L.load2, icon: "mem", off: !!t.working, sub: own.filter(m => !m.loaded).map(m => ({ label: m.name, note: m.bytes ? `${fmt(lang, m.bytes / 2 ** 30, 1)} ${L.GB}` : "", run: () => void talk.put(m, "load") })) },
+    { label: loaded.length ? L.swap : L.load2, icon: "swap", off: !!t.working, sub: pick },
     ...loaded.map(m => ({ label: `${L.unload}: ${m.name}`, icon: "eject" as const, off: !!t.working, run: () => { if (t.chosen === "ollama " + m.name) talk.stop(); void talk.put(m, "unload"); } })),
     { label: L.cooldown, icon: "temp", note: t.limit ? t.limit + " °C" : L.off, sub: cooldown as Exclude<Items[number], null>[] },
   ];
@@ -28,6 +29,7 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
   ];
   switch (target.on) {
     case "cooldown": return cooldown;
+    case "pick": return pick;
     case "extra": return [{ label: L.remove, icon: "close", run: () => extras.remove(target.id) }, null, ...add];
     case "card": return [
       { label: L.details, icon: "more", run: () => does.details(target.id) },
