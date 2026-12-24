@@ -49,11 +49,19 @@ const Fan = memo(function Fan({ x, turn }: { x: number; turn: Ref<SVGGElement> }
   );
 });
 
+// The plate around the fans, with a strip in the color of the card.
+const Shroud = () => (
+  <>
+    <path d="M8 22L20 8H110L132 24L154 8H244L256 22V118L244 132H154L132 116L110 132H20L8 118Z" fill="#202225" stroke="#36393d" />
+    <path d="M132 58V82M18 20L26 12H52M246 120L238 128H212" className="mark" />
+  </>
+);
+
 export function GpuPicture({ gpu, fans }: { gpu: GPU; fans: Ref<SVGGElement>[] }) {
   // Server cards without a fan sensor have no fans at all, they get a heatsink.
   if (!has(gpu.fan) && !gpu.lost && !/GeForce|TITAN/i.test(gpu.name))
     return Array.from({ length: 29 }, (_, i) => <rect key={i} x={21 + i * 7.8} y={24} width={3.4} height={92} fill="#3a3c40" />);
-  return <><Fan x={70} turn={fans[0]} /><Fan x={194} turn={fans[1]} /></>;
+  return <><Shroud /><Fan x={70} turn={fans[0]} /><Fan x={194} turn={fans[1]} /></>;
 }
 
 export function CpuPicture({ util }: { util: number }) {
@@ -61,8 +69,10 @@ export function CpuPicture({ util }: { util: number }) {
   return (
     <>
       {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M84 ${38 + i * 8}H180M${100 + i * 8} 22V118`} stroke="#4b4e53" />)}
+      <rect x={84} y={22} width={96} height={96} fill="#202225" stroke="#36393d" />
       <rect x={92} y={30} width={80} height={80} fill="#2b2d30" />
       <rect x={92} y={110 - h} width={80} height={h} fill="#777a80" />
+      <path d="M112 30V110M132 30V110M152 30V110M92 50H172M92 70H172M92 90H172" stroke="#202225" strokeWidth={2} />
     </>
   );
 }
@@ -72,6 +82,7 @@ export function RamPicture({ share }: { share: number }) {
     <g key={x}>
       <rect x={x} y={22} width={18} height={96} fill="#2b2d30" />
       <rect x={x} y={118 - 96 * share} width={18} height={96 * share} fill="#777a80" />
+      <path d={`M${x} 34h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18`} stroke="#161718" strokeWidth={2} />
     </g>
   ));
 }

@@ -95,7 +95,7 @@ export class Board {
     const v = this.shown;
     if (!v.length) return;
     const x0 = Math.min(...v.map(n => n.x)), y0 = Math.min(...v.map(n => n.y)), x1 = Math.max(...v.map(n => n.x)) + W, y1 = Math.max(...v.map(n => n.y)) + H;
-    const slim = innerWidth <= 700, top = slim ? 110 : 84, bottom = slim ? 110 : 76, side = slim ? 14 : 36;
+    const slim = innerWidth <= 700, top = slim ? 156 : innerWidth <= 900 ? 152 : 102, bottom = slim ? (isDemo ? 156 : 68) : 84, side = slim ? 14 : 36;
     const w = innerWidth - side * 2, h = innerHeight - top - bottom, c = this.cam;
     c.z = Math.max(.15, Math.min(1.15, w / (x1 - x0), h / (y1 - y0)));
     c.x = side + (w - (x1 - x0) * c.z) / 2 - x0 * c.z;

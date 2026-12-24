@@ -20,9 +20,10 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
 - `ui/src/types.ts` the same contract as `state.go` (`Model` is in `llamalog.go`), change both together
 - `ui/src/demo.ts` simulation with the same data shape as `/api/events`
-- `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` both languages
+- `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` all languages
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
+- `ui/src/Backdrop.tsx` the motherboard behind the cards, `ui/src/Glyph.tsx` our own icons
 - `tools/demo.py` packs `web/` into `docs/index.html`
 
 ## Rules
@@ -33,12 +34,14 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
 - Listen on 127.0.0.1 by default. Keep the Host check and the `X-Gpuboard` header check.
 - Never show a guess as a reading. No sensor means "no sensor".
-- Text goes into both languages, `en` and `ru`.
+- Text goes into all three languages, `en`, `zh` (simplified Chinese) and `ru`. Chinese uses system fonts, Golos has no Chinese glyphs.
 - Do not claim support for hardware nobody has tested; say so in the README.
 
 ## Look
 
-- Near-black background, dark gray cards, thin curved lines with the label on the line.
+- Near-black background with a barely visible motherboard drawing: large shapes and traces only, no small parts, it must never pull the eye from the cards.
+- Icons are our own line drawings in `Glyph.tsx`, next to text on buttons, in the status and in the panel.
+- Dark gray cards, thin curved lines with the label on the line.
 - One color per GPU, the same on its line, fans, memory bar and layers. Red means overheating, amber means a warning. Nothing else is red or amber.
 - Fan speed on screen follows the reported fan speed. A stopped fan stands still.
 - A card shows only name, load and temperature. The rest opens on click.

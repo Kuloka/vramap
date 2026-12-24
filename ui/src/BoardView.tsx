@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+import { Backdrop } from "./Backdrop";
 import { board } from "./board";
 import { Card, Line } from "./Card";
 import { isDemo } from "./feed";
@@ -55,6 +56,7 @@ export function BoardView(props: Props) {
   return (
     <div id="space" ref={space} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div id="world" ref={board.worldRef}>
+        <Backdrop />
         <svg id="lines" aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
         <div id="cards">{state && <Cards {...props} state={state} />}</div>
       </div>
