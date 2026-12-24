@@ -46,6 +46,13 @@ You need a login with a key. Nothing is installed there: a short shell script go
 
 `-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files and the SSH connection are switched off then.
 
+## Using the board
+
+- Click a card for all its readings. When something is wrong, the message in the corner leads to the card.
+- Drag cards and the background, zoom with the wheel. Fit shows everything, Arrange puts moved cards back.
+- From the keyboard: Tab goes through the cards, Enter opens one, arrows move it, Esc closes.
+- On a phone the board turns into a column. Open it through the SSH tunnel or `-addr`, see above.
+
 ## What the board shows, and what it does not
 
 - Numbers come from `nvidia-smi`, once a second.
