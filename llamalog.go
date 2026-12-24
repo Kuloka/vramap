@@ -12,8 +12,9 @@ import (
 
 const maxLog = 16 << 20
 
-// Model is what a llama.cpp start log says about where the model went.
+// Model says where the loaded model is: from a llama.cpp start log or from a running Ollama.
 type Model struct {
+	Source      string      `json:"source"` // "log" or "ollama"; Ollama reports weights and cache as one number
 	Name        string      `json:"name"`
 	LayersOnGPU int         `json:"layersOnGpu"`
 	LayersTotal int         `json:"layersTotal"`
@@ -39,7 +40,7 @@ var (
 )
 
 func ParseLlamaLog(text string) *Model {
-	m := &Model{}
+	m := &Model{Source: "log"}
 	dev := map[string]*Placement{}
 	layers := map[string][]int{}
 	get := func(name string) *Placement {
@@ -56,7 +57,7 @@ func ParseLlamaLog(text string) *Model {
 		if x := reDevice.FindStringSubmatch(line); x != nil {
 			// The first device line after a finished load means the model was loaded again.
 			if m.LayersTotal > 0 {
-				m = &Model{}
+				m = &Model{Source: "log"}
 				dev = map[string]*Placement{}
 				layers = map[string][]int{}
 			}

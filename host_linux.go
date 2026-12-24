@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
 
@@ -12,10 +11,19 @@ func hideWindow(*exec.Cmd) {}
 
 func openBrowser(url string) { _ = exec.Command("xdg-open", url).Start() }
 
+func browsers() (found []string) {
+	for _, n := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"} {
+		if p, err := exec.LookPath(n); err == nil {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
 type hostReader struct {
-	name        string
-	idle, total float64
-	tempPath    string
+	name     string
+	tempPath string
+	proc     procReader
 }
 
 func newHostReader() *hostReader {
@@ -41,45 +49,12 @@ func newHostReader() *hostReader {
 }
 
 func (h *hostReader) Read() Host {
-	r := Host{CPU: h.name}
-	if b, err := os.ReadFile("/proc/stat"); err == nil {
-		f := strings.Fields(strings.SplitN(string(b), "\n", 2)[0])
-		var total, idle float64
-		for i, s := range f[1:] {
-			if i >= 8 { // guest time is already inside user time
-				break
-			}
-			v, _ := strconv.ParseFloat(s, 64)
-			total += v
-			if i == 3 || i == 4 {
-				idle += v
-			}
-		}
-		if h.total > 0 && total > h.total {
-			u := 100 * (1 - (idle-h.idle)/(total-h.total))
-			r.CPUUtil = &u
-		}
-		h.total, h.idle = total, idle
-	}
-	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
-		kv := map[string]float64{}
-		for _, l := range strings.Split(string(b), "\n") {
-			if f := strings.Fields(l); len(f) >= 2 {
-				kv[f[0]], _ = strconv.ParseFloat(f[1], 64)
-			}
-		}
-		if t := kv["MemTotal:"] / 1024; t > 0 {
-			u := t - kv["MemAvailable:"]/1024
-			r.RAMTotal, r.RAMUsed = &t, &u
-		}
-	}
+	stat, _ := os.ReadFile("/proc/stat")
+	mem, _ := os.ReadFile("/proc/meminfo")
+	temp := ""
 	if h.tempPath != "" {
-		if b, err := os.ReadFile(h.tempPath); err == nil {
-			if v, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64); err == nil {
-				v /= 1000
-				r.CPUTemp = &v
-			}
-		}
+		b, _ := os.ReadFile(h.tempPath)
+		temp = string(b)
 	}
-	return r
+	return h.proc.read(h.name, strings.SplitN(string(stat), "\n", 2)[0], string(mem), temp)
 }

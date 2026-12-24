@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -11,6 +13,20 @@ func hideWindow(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{HideWindow: 
 
 func openBrowser(url string) {
 	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+}
+
+// browsers are the ones that can open a page as a window. Edge comes with Windows.
+func browsers() (found []string) {
+	for _, p := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`, `BraveSoftware\Brave-Browser\Application\brave.exe`} {
+		for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
+			f := filepath.Join(os.Getenv(v), p)
+			if _, err := os.Stat(f); err == nil && filepath.IsAbs(f) {
+				found = append(found, f)
+				break
+			}
+		}
+	}
+	return found
 }
 
 var (

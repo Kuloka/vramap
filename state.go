@@ -5,7 +5,9 @@ package main
 type State struct {
 	Time    int64  `json:"time"`
 	Version string `json:"version"`
-	Error   string `json:"error,omitempty"` // "", "no-nvidia-smi", "nvidia-smi-failed"
+	Machine string `json:"machine"`          // "" is this computer, otherwise the SSH address
+	Error   string `json:"error,omitempty"`  // "", "no-nvidia-smi", "nvidia-smi-failed", "connecting", "ssh-failed"
+	Detail  string `json:"detail,omitempty"` // what ssh said
 	Host    Host   `json:"host"`
 	GPUs    []GPU  `json:"gpus"`
 	Model   *Model `json:"model"`

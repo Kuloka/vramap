@@ -11,11 +11,16 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
 
-var version = "dev"
+var (
+	version = "dev"
+	mode    = "" // "app" in the build that opens its own window
+)
 
 //go:embed web
 var webFS embed.FS
@@ -26,6 +31,10 @@ type server struct {
 	subs     map[chan []byte]bool
 	uploaded *Model
 	loopback bool
+	src      source
+	smi      string
+	ssh      string // path of the ssh program
+	models   *library
 }
 
 func (s *server) publish(b []byte) {
@@ -40,19 +49,22 @@ func (s *server) publish(b []byte) {
 	}
 }
 
-func (s *server) collect(every time.Duration, smi string, lf *LogFile) {
-	nv, host := NewNvidia(smi), newHostReader()
+func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 	for {
 		start := time.Now()
-		st := State{Time: start.UnixMilli(), Version: version, Host: host.Read()}
-		st.GPUs, st.Error = nv.Read()
 		s.mu.Lock()
-		m := s.uploaded
+		m, src := s.uploaded, s.src
 		s.mu.Unlock()
+		st := src.Read()
+		st.Time, st.Version = start.UnixMilli(), version
 		if m == nil {
 			m = lf.Read()
 		}
-		st.Model = m.Match(st.GPUs)
+		if m != nil {
+			st.Model = m.Match(st.GPUs)
+		} else if st.Machine == "" {
+			st.Model = ol.Read(st.GPUs)
+		}
 		b, _ := json.Marshal(st)
 		s.publish(b)
 		if d := every - time.Since(start); d > 0 {
@@ -127,8 +139,49 @@ func (s *server) guard(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
 		next.ServeHTTP(w, r)
 	})
+}
+
+// private is for what only the owner may do: open model files and connect to machines.
+// It works on this computer only, and only for our own page, see uploadLog about the header.
+func (s *server) private(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.loopback || r.Header.Get("X-Gpuboard") != "1" {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
+}
+
+// setMachine switches the board to another machine over SSH, or back with an empty address.
+func (s *server) setMachine(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "use POST", http.StatusMethodNotAllowed)
+		return
+	}
+	b, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+	src, err := s.open(strings.TrimSpace(string(b)))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	old := s.src
+	s.src, s.uploaded = src, nil
+	s.mu.Unlock()
+	old.Close()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) open(address string) (source, error) {
+	if address == "" {
+		return newLocal(s.smi), nil
+	}
+	return newRemote(s.ssh, address)
 }
 
 func (s *server) handler() http.Handler {
@@ -137,6 +190,10 @@ func (s *server) handler() http.Handler {
 	mux.Handle("/", http.FileServer(http.FS(web)))
 	mux.HandleFunc("/api/events", s.events)
 	mux.HandleFunc("/api/log", s.uploadLog)
+	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "gpuboard ", version) })
+	mux.HandleFunc("/api/machine", s.private(s.setMachine))
+	mux.HandleFunc("/api/models", s.private(s.listModels))
+	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)
 }
 
@@ -147,6 +204,16 @@ func main() {
 	smi := flag.String("nvidia-smi", "nvidia-smi", "path to nvidia-smi")
 	every := flag.Duration("interval", time.Second, "how often to read the cards")
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
+	sshTo := flag.String("ssh", "", "show another Linux machine, user@host or user@host:port, with your SSH key")
+	app := flag.Bool("app", mode == "app", "open in its own window and stop when it is closed")
+	lib := &library{ollama: ollamaDir()}
+	flag.Func("models", "one more folder with .gguf models, can be repeated", func(d string) error {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			return fmt.Errorf("no such folder")
+		}
+		lib.extra = append(lib.extra, d)
+		return nil
+	})
 	ver := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *ver {
@@ -157,11 +224,21 @@ func main() {
 		*every = 250 * time.Millisecond
 	}
 	ln, err := net.Listen("tcp", *addr)
+	if err != nil && *app {
+		if isRunning(*addr) { // a second window of the program that is already open
+			showWindow("http://" + *addr + "/")
+			return
+		}
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+	}
 	if err != nil {
 		log.Fatalf("cannot listen on %s: %v (try -addr 127.0.0.1:7071)", *addr, err)
 	}
 	ta := ln.Addr().(*net.TCPAddr)
-	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback()}
+	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib}
+	if s.src, err = s.open(*sshTo); err != nil {
+		log.Fatal(err)
+	}
 	host := ta.IP.String()
 	if ta.IP.IsUnspecified() {
 		host = "127.0.0.1"
@@ -174,7 +251,15 @@ func main() {
 	if !s.loopback {
 		fmt.Println("warning: anyone on this network can open the board, there is no password")
 	}
-	go s.collect(*every, *smi, &LogFile{path: *logPath})
+	go s.collect(*every, &LogFile{path: *logPath}, &Ollama{url: "http://127.0.0.1:11434"})
+	if *app {
+		go func() { log.Fatal(http.Serve(ln, s.handler())) }()
+		if showWindow(url) {
+			return
+		}
+		openBrowser(url) // no Edge or Chrome here: an ordinary tab, and the program keeps running
+		select {}
+	}
 	if !*noOpen {
 		openBrowser(url)
 	}
