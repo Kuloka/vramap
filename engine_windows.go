@@ -18,7 +18,7 @@ func ollamaLibs() []string {
 }
 
 // A job object ends the model together with vramap, also when vramap is killed.
-var job = sync.OnceValue(func() uintptr {
+var jobObject = sync.OnceValue(func() uintptr {
 	h, _, _ := kernel32.NewProc("CreateJobObjectW").Call(0, 0)
 	var info [144]byte                             // JOBOBJECT_EXTENDED_LIMIT_INFORMATION on 64 bits
 	*(*uint32)(unsafe.Pointer(&info[16])) = 0x2000 // KILL_ON_JOB_CLOSE
@@ -34,5 +34,5 @@ func tied(c *exec.Cmd) {
 		return
 	}
 	defer syscall.CloseHandle(p)
-	_, _, _ = kernel32.NewProc("AssignProcessToJobObject").Call(job(), uintptr(p))
+	_, _, _ = kernel32.NewProc("AssignProcessToJobObject").Call(jobObject(), uintptr(p))
 }

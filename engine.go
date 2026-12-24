@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -39,18 +40,74 @@ type engine struct {
 	place  *Model
 	halt   context.CancelFunc
 	done   chan struct{}
+	drafts bool // this llama-server can guess ahead
+
+	waking  sync.Mutex
+	last    *job      // what runs, or ran before it was put to sleep
+	blocked string    // why it may not wake up: a program from the rules, or "tune"
+	active  int       // answers that are being written
+	used    time.Time // end of the last answer, or the start
+}
+
+// engineOptions is what the user may decide about a start. Zero values leave the choice to vramap.
+type engineOptions struct {
+	Context int            `json:"context"`
+	Cards   map[string]int `json:"cards,omitempty"` // MiB to leave free on a card, by its ID; -1 keeps the model off it
+	Spare   int            `json:"spare,omitempty"` // MiB to leave free on every card
+	All     bool           `json:"all,omitempty"`   // every card instead of the fewest
+	Small   bool           `json:"small,omitempty"` // the cache of the conversation in 8 bits instead of 16
+	Draft   bool           `json:"draft,omitempty"` // guesses the next words from the text that is already there
+}
+
+func (o engineOptions) valid() bool {
+	if o.Context < 256 || o.Context > 1<<24 || o.Spare < 0 || o.Spare > 1<<20 || o.Spare > 0 && o.Spare < 128 || len(o.Cards) > 64 {
+		return false
+	}
+	for id, v := range o.Cards {
+		if v < -1 || v > 1<<20 || len(id) > 100 {
+			return false
+		}
+	}
+	return true
+}
+
+// job is one model with its options. rules are the options of the cards under the names the engine gives them.
+type job struct {
+	path, name string
+	size       int64
+	longest    int // the longest context of the model, 0 if it is not known
+	opts       engineOptions
+	rules      map[string]int
+}
+
+// with is the same model with other options.
+func (j job) with(o engineOptions, gpus []GPU) *job {
+	j.opts, j.rules = o, map[string]int{}
+	if j.longest > 0 {
+		j.opts.Context = min(o.Context, j.longest)
+	}
+	for _, g := range gpus {
+		if v, ok := o.Cards[g.ID]; ok && v != 0 {
+			j.rules["CUDA"+strconv.Itoa(g.Index)] = v
+		}
+	}
+	return &j
 }
 
 type engineState struct {
 	Available bool   `json:"available"`
-	State     string `json:"state"` // "off", "starting", "ready", "failed"
+	State     string `json:"state"` // "off", "starting", "ready", "failed", "asleep"
 	Name      string `json:"name,omitempty"`
 	Context   int    `json:"context,omitempty"`
 	Spare     int    `json:"spare,omitempty"` // MiB kept free on every card
 	Again     bool   `json:"again,omitempty"` // a card refused before
 	// "memory": more than the cards and the system memory have together, "oom": every try was refused,
 	// "stopped-oom": ran out later, otherwise the last words of the server.
-	Problem string `json:"problem,omitempty"`
+	// "no-cards": the user has forbidden all of them.
+	Problem string         `json:"problem,omitempty"`
+	Why     string         `json:"why,omitempty"`     // asleep because of: "idle", or the name of a program
+	Drafts  bool           `json:"drafts,omitempty"`  // Draft can be used
+	Options *engineOptions `json:"options,omitempty"` // it was started with
 }
 
 var (
@@ -95,8 +152,9 @@ func (e *engine) find() bool {
 		}
 	}
 	for _, c := range list {
-		if strings.Contains(e.say(c.bin, c.env, "--help"), "--fit-target") && (e.given != "" || strings.Contains(e.say(c.bin, c.env, "--list-devices"), "CUDA0")) {
-			e.bin, e.env = c.bin, c.env
+		help := e.say(c.bin, c.env, "--help")
+		if strings.Contains(help, "--fit-target") && (e.given != "" || strings.Contains(e.say(c.bin, c.env, "--list-devices"), "CUDA0")) {
+			e.bin, e.env, e.drafts = c.bin, c.env, strings.Contains(help, "ngram-simple")
 			return true
 		}
 	}
@@ -120,7 +178,10 @@ func (e *engine) state() engineState {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := e.now
-	s.Available = ok
+	s.Available, s.Drafts = ok, e.drafts
+	if e.last != nil && s.State != "" {
+		s.Options = &e.last.opts
+	}
 	if s.State == "" {
 		s.State = "off"
 	}
@@ -154,6 +215,15 @@ func (e *engine) stop() {
 	if e == nil {
 		return
 	}
+	e.waking.Lock()
+	defer e.waking.Unlock()
+	e.quit()
+	e.mu.Lock()
+	e.last = nil
+	e.mu.Unlock()
+}
+
+func (e *engine) quit() {
 	e.mu.Lock()
 	halt, done := e.halt, e.done
 	e.mu.Unlock()
@@ -166,6 +236,99 @@ func (e *engine) stop() {
 	e.mu.Unlock()
 }
 
+// sleep takes the model out of memory but remembers it. The next question wakes it up.
+// An idle model is left alone if somebody has asked it in the meantime.
+func (e *engine) sleep(why string) {
+	e.waking.Lock()
+	defer e.waking.Unlock()
+	e.mu.Lock()
+	now, last := e.now, e.last
+	busy := why == "idle" && (e.active > 0 || now.State != "ready")
+	e.mu.Unlock()
+	if last == nil || busy {
+		return
+	}
+	e.quit()
+	e.mu.Lock()
+	e.now = engineState{State: "asleep", Name: last.name, Context: last.opts.Context, Why: why}
+	e.mu.Unlock()
+}
+
+// block forbids to wake the model, an empty reason allows it again.
+func (e *engine) block(why string) { e.mu.Lock(); e.blocked = why; e.mu.Unlock() }
+
+// unblock takes back this reason, not the one of somebody else.
+func (e *engine) unblock(why string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.blocked == why {
+		e.blocked = ""
+	}
+}
+
+var errNoModel, errPaused = errors.New("no model is running, start one in vramap"), errors.New("the model is paused by a rule in vramap")
+
+// wake returns the running model. If it is asleep or still loading, it waits for it.
+func (e *engine) wake(ctx context.Context) (*chatServer, error) {
+	if e == nil {
+		return nil, errNoModel
+	}
+	for {
+		e.waking.Lock()
+		e.mu.Lock()
+		state, blocked, last := e.now, e.blocked, e.last
+		e.mu.Unlock()
+		if blocked == "" && state.State == "asleep" && last != nil {
+			e.begin(last)
+			state.State = "starting"
+		}
+		e.waking.Unlock()
+		switch {
+		case blocked != "":
+			return nil, errPaused
+		case state.State == "ready":
+			return e.server(), nil
+		case state.State != "starting":
+			return nil, errNoModel
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+}
+
+// busy counts an answer until the returned function is called.
+func (e *engine) busy() func() {
+	if e == nil {
+		return func() {}
+	}
+	e.mu.Lock()
+	e.active++
+	e.mu.Unlock()
+	return func() { e.mu.Lock(); e.active--; e.used = time.Now(); e.mu.Unlock() }
+}
+
+// idle says how long nobody has asked the running model.
+func (e *engine) idle() time.Duration {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.now.State != "ready" || e.active > 0 || e.blocked != "" {
+		return 0
+	}
+	return time.Since(e.used)
+}
+
+func (e *engine) job() (*job, string) {
+	if e == nil {
+		return nil, ""
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.last, e.now.State
+}
+
 // cardFree is a card as the engine names it and its free memory, MiB.
 type cardFree struct {
 	name string
@@ -175,72 +338,103 @@ type cardFree struct {
 // usualSpare is left free on every card when there is enough memory, tightSpare when a part goes to the system memory anyway.
 const usualSpare, tightSpare = 1024, 512
 
-// choose takes the fewest cards that hold need MiB with at least spare left on each, the ones with the most free
-// memory first. ok is false if all of them together are too small.
-func choose(need int, cards []cardFree, spare int) (names []string, ok bool) {
-	by := append([]cardFree(nil), cards...)
-	sort.SliceStable(by, func(i, j int) bool { return by[i].free > by[j].free })
+// split is the cards for a model and how much stays free on each, MiB.
+type split struct {
+	names []string
+	keep  []int
+}
+
+// choose takes the fewest cards that hold need MiB with at least spare left on each, the ones with the most room
+// first, or every card if the user wants so. ok is false if all of them together are too small.
+func choose(need int, cards []cardFree, spare int, j *job) (s split, ok bool) {
+	keep := func(c cardFree) int { return max(spare, j.rules[c.name]) }
+	var by []cardFree
+	for _, c := range cards {
+		if j.rules[c.name] >= 0 {
+			by = append(by, c)
+		}
+	}
+	sort.SliceStable(by, func(a, b int) bool { return by[a].free-keep(by[a]) > by[b].free-keep(by[b]) })
 	take, room := map[string]bool{}, 0
 	for _, c := range by {
-		if c.free <= spare {
+		if c.free <= keep(c) || ok && !j.opts.All {
 			break
 		}
 		take[c.name] = true
-		room += c.free - spare
-		if room*20 >= need*21 { // layers do not fill a card to the last byte
-			ok = true
-			break
-		}
+		room += c.free - keep(c)
+		ok = room*20 >= need*21 // layers do not fill a card to the last byte
 	}
 	for _, c := range cards {
-		if take[c.name] || !ok {
-			names = append(names, c.name)
+		if take[c.name] || !ok && j.rules[c.name] >= 0 {
+			s.names, s.keep = append(s.names, c.name), append(s.keep, keep(c))
 		}
 	}
-	return names, ok
+	return s, ok
 }
 
 // layout is the largest reserve with which the whole model still stays on the cards.
-func layout(need int, cards []cardFree) (names []string, spare int) {
+func layout(need int, cards []cardFree, j *job) (split, int) {
+	if n := j.opts.Spare; n > 0 {
+		s, _ := choose(need, cards, n, j)
+		return s, n
+	}
 	for _, spare := range []int{usualSpare, 512, 256} {
-		if names, ok := choose(need, cards, spare); ok {
-			return names, spare
+		if s, ok := choose(need, cards, spare, j); ok {
+			return s, spare
 		}
 	}
-	names, _ = choose(need, cards, tightSpare)
-	return names, tightSpare
+	s, _ := choose(need, cards, tightSpare, j)
+	return s, tightSpare
 }
 
-func (e *engine) start(path, name string, tokens int) {
-	e.stop()
+// start puts this model in place of the one that runs.
+func (e *engine) start(j *job) {
+	e.waking.Lock()
+	defer e.waking.Unlock()
+	e.begin(j)
+}
+
+func (e *engine) begin(j *job) {
+	e.quit()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	first := usualSpare
+	if j.opts.Spare > 0 {
+		first = j.opts.Spare
+	}
 	e.mu.Lock()
-	e.now, e.halt, e.done = engineState{State: "starting", Name: name, Context: tokens, Spare: usualSpare}, cancel, done
+	e.now, e.halt, e.done, e.last = engineState{State: "starting", Name: j.name, Context: j.opts.Context, Spare: first}, cancel, done, j
 	e.mu.Unlock()
 	go func() {
 		defer close(done)
 		defer cancel()
-		spare, need := usualSpare, 0
-		var names []string
+		spare, need := first, 0
+		var on split
 		var cards []cardFree
 		for {
 			e.mu.Lock()
 			e.now.Spare = spare
 			e.mu.Unlock()
 			better := false
-			ready, oom, last := e.run(ctx, path, name, tokens, spare, names, func(n int, c []cardFree) bool {
+			ready, oom, last := e.run(ctx, j, spare, on, func(n int, c []cardFree) bool {
 				if need > 0 {
 					return false // only the first start measures all cards
 				}
 				need, cards = n, c
 				var s int
-				names, s = layout(n, c)
-				better = s != spare || len(names) != len(c)
+				on, s = layout(n, c, j)
+				better = s != spare || len(on.names) != len(c)
+				for _, k := range on.keep {
+					better = better || k != spare
+				}
 				spare = s
 				return better
 			})
 			if ctx.Err() != nil {
+				return
+			}
+			if need > 0 && len(on.names) == 0 {
+				e.fail("no-cards")
 				return
 			}
 			if better {
@@ -253,7 +447,7 @@ func (e *engine) start(path, name string, tokens int) {
 				}
 				spare = spares[i]
 				if need > 0 {
-					names, _ = choose(need, cards, spare)
+					on, _ = choose(need, cards, spare, j)
 				}
 				e.mu.Lock()
 				e.now.Again = true
@@ -281,7 +475,7 @@ func (e *engine) fail(why string) {
 
 // run starts the server once on the named cards, or on all, and returns when it has ended.
 // measured is told what the model needs before it is loaded, and ends this start by returning true.
-func (e *engine) run(all context.Context, path, name string, tokens, spare int, names []string, measured func(need int, cards []cardFree) bool) (ready, oom bool, last string) {
+func (e *engine) run(all context.Context, j *job, spare int, on split, measured func(need int, cards []cardFree) bool) (ready, oom bool, last string) {
 	ctx, cancel := context.WithCancel(all)
 	defer cancel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -295,10 +489,24 @@ func (e *engine) run(all context.Context, path, name string, tokens, spare int, 
 	_, _ = rand.Read(secret)
 	key := hex.EncodeToString(secret) // llama-server lets every web page in, the key keeps them out
 
-	args := []string{"-m", path, "-c", strconv.Itoa(tokens), "-np", "1", "--fit", "on", "--fit-target", strconv.Itoa(spare),
-		"--host", "127.0.0.1", "--port", port, "--alias", name, "--offline", "-lv", "5"}
-	if len(names) > 0 {
-		args = append(args, "--device", strings.Join(names, ","))
+	target := strconv.Itoa(spare)
+	if len(on.keep) > 0 {
+		each := make([]string, len(on.keep))
+		for i, k := range on.keep {
+			each[i] = strconv.Itoa(k)
+		}
+		target = strings.Join(each, ",")
+	}
+	args := []string{"-m", j.path, "-c", strconv.Itoa(j.opts.Context), "-np", "1", "--fit", "on", "--fit-target", target,
+		"--host", "127.0.0.1", "--port", port, "--alias", j.name, "--offline", "-lv", "5"}
+	if len(on.names) > 0 {
+		args = append(args, "--device", strings.Join(on.names, ","))
+	}
+	if j.opts.Small {
+		args = append(args, "--cache-type-k", "q8_0", "--cache-type-v", "q8_0")
+	}
+	if j.opts.Draft && e.drafts {
+		args = append(args, "--spec-type", "ngram-simple")
 	}
 	c := exec.CommandContext(ctx, e.bin, args...)
 	// The cards are numbered like in nvidia-smi.
@@ -389,11 +597,11 @@ func (e *engine) run(all context.Context, path, name string, tokens, spare int, 
 			text.Reset()
 			mu.Unlock()
 			if m != nil {
-				m.Name = name
+				m.Name = j.name
 			}
 			e.mu.Lock()
 			if ctx.Err() == nil {
-				e.now.State, e.place, e.url, e.key = "ready", m, "http://"+addr, key
+				e.now.State, e.place, e.url, e.key, e.used = "ready", m, "http://"+addr, key, time.Now()
 			}
 			e.mu.Unlock()
 			return
@@ -453,40 +661,69 @@ func enough(size int64, st State) bool {
 	return float64(size)/(1<<20) <= free
 }
 
-// engines answers what runs (GET), starts a model from the list (POST) and stops it (DELETE).
+var errMemory, errNoServer, errNoFile = errors.New("memory"), errors.New("no llama-server"), errors.New("no such model")
+
+// prepare makes a job of a model from the list, and refuses what this computer cannot hold.
+func (s *server) prepare(id string, o engineOptions, longest int) (*job, error) {
+	s.models.mu.Lock()
+	m, ok := s.models.whole[id]
+	s.models.mu.Unlock()
+	if !ok {
+		return nil, errNoFile
+	}
+	if !s.engine.find() {
+		return nil, errNoServer
+	}
+	s.engine.stop() // its memory counts as free
+	st := newLocal(s.smi).Read()
+	if !enough(m.Size, st) {
+		return nil, errMemory
+	}
+	return job{path: m.Path, name: m.Name, size: m.Size, longest: longest}.with(o, st.GPUs), nil
+}
+
+func refuse(w http.ResponseWriter, err error) {
+	code := http.StatusNotFound
+	if err == errMemory {
+		code = http.StatusUnprocessableEntity
+	}
+	http.Error(w, err.Error(), code)
+}
+
+// engines answers what runs (GET), starts a model from the list (POST), wakes the one that is asleep (PUT) and stops it (DELETE).
 func (s *server) engines(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 	case http.MethodDelete:
+		s.tune.stop()
 		s.engine.stop()
+	case http.MethodPut:
+		ctx, cancel := context.WithCancel(r.Context())
+		cancel() // starts it and does not wait
+		if _, err := s.engine.wake(ctx); err == errPaused || err == errNoModel {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
 	case http.MethodPost:
 		var q struct {
 			ID      string `json:"id"`
-			Context int    `json:"context"`
+			Longest int    `json:"longest"`
+			engineOptions
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q) != nil || q.Context < 256 || q.Context > 1<<24 {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&q) != nil || !q.valid() || q.Longest < 0 {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
-		s.models.mu.Lock()
-		m, ok := s.models.whole[q.ID]
-		s.models.mu.Unlock()
-		if !ok {
-			http.Error(w, "no such model", http.StatusNotFound)
+		s.tune.stop()
+		j, err := s.prepare(q.ID, q.engineOptions, q.Longest)
+		if err != nil {
+			refuse(w, err)
 			return
 		}
-		if !s.engine.find() {
-			http.Error(w, "no llama-server", http.StatusNotFound)
-			return
-		}
-		s.engine.stop() // its memory counts as free
-		if !enough(m.Size, newLocal(s.smi).Read()) {
-			http.Error(w, "memory", http.StatusUnprocessableEntity)
-			return
-		}
-		s.engine.start(m.Path, m.Name, q.Context)
+		s.engine.block("") // the word of the user goes before the rules
+		s.engine.start(j)
 	default:
-		http.Error(w, "use GET, POST or DELETE", http.StatusMethodNotAllowed)
+		http.Error(w, "use GET, POST, PUT or DELETE", http.StatusMethodNotAllowed)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

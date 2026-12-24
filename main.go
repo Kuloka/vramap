@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -37,6 +38,9 @@ type server struct {
 	store    *store
 	chats    []chatServer
 	engine   *engine
+	tune     *tuner
+	access   *access
+	rest     rest
 }
 
 func (s *server) publish(b []byte) {
@@ -70,6 +74,12 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 		} else if st.Machine == "" {
 			st.Model = ol.Read(st.GPUs)
 		}
+		if st.Machine == "" {
+			s.rest.see(st.GPUs, s.store.cooldown())
+		} else {
+			s.rest.see(nil, 0)
+		}
+		st.Asked = s.access.asked()
 		s.store.saw(st)
 		st.Beside = s.readBeside(beside, st.Machine)
 		b, _ := json.Marshal(st)
@@ -188,6 +198,10 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/chat", s.private(s.chat))
 	mux.HandleFunc("/api/model", s.private(s.setModel))
 	mux.HandleFunc("/api/engine", s.private(s.engines))
+	mux.HandleFunc("/api/tune", s.private(s.tunes))
+	mux.HandleFunc("/api/setup", s.private(s.setups))
+	mux.HandleFunc("/api/access", s.private(s.accesses))
+	mux.HandleFunc("/v1/", s.outside)
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)
@@ -231,9 +245,11 @@ func main() {
 	ta := ln.Addr().(*net.TCPAddr)
 	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib, store: openStore(),
 		chats:  []chatServer{{name: "ollama", url: "http://127.0.0.1:11434"}, {name: fmt.Sprintf("127.0.0.1:%d", *llama), url: fmt.Sprintf("http://127.0.0.1:%d", *llama)}},
-		engine: &engine{given: *llamaExe, ollama: ollamaLibs()}}
+		engine: &engine{given: *llamaExe, ollama: ollamaLibs()}, tune: &tuner{}}
 	if *demo {
 		s.store = nil
+	} else if s.store.path != "" {
+		s.access = openAccess(filepath.Dir(s.store.path))
 	}
 	if *sshTo == "" { // the machine that was on the board last time
 		*sshTo = s.store.current()
@@ -256,12 +272,21 @@ func main() {
 	if !s.loopback {
 		fmt.Println("warning: anyone on this network can open the board, there is no password")
 	}
+	if s.store != nil {
+		go s.watch()
+	}
 	go s.collect(*every, &LogFile{path: *logPath}, &Ollama{url: "http://127.0.0.1:11434"})
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	go func() { <-stop; s.engine.stop(); s.store.flush(); os.Exit(0) }()
+	go func() { <-stop; s.tune.stop(); s.engine.stop(); s.store.flush(); os.Exit(0) }()
 	if *child {
-		go func() { _, _ = io.Copy(io.Discard, os.Stdin); s.engine.stop(); s.store.flush(); os.Exit(0) }()
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			s.tune.stop()
+			s.engine.stop()
+			s.store.flush()
+			os.Exit(0)
+		}()
 	}
 	if !*noOpen && !*child {
 		openBrowser(url)

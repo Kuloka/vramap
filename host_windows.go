@@ -72,3 +72,18 @@ func (h *hostReader) Read() Host {
 	}
 	return r
 }
+
+// programs are the names of everything that runs, like "game.exe", in small letters.
+func programs() (names []string) {
+	h, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer syscall.CloseHandle(h)
+	var p syscall.ProcessEntry32
+	p.Size = uint32(unsafe.Sizeof(p))
+	for err = syscall.Process32First(h, &p); err == nil; err = syscall.Process32Next(h, &p) {
+		names = append(names, strings.ToLower(syscall.UTF16ToString(p.ExeFile[:])))
+	}
+	return names
+}

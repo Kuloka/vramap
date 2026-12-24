@@ -27,6 +27,7 @@ type store struct {
 		Computers []computer        `json:"computers"`
 		Beside    []string          `json:"beside"` // shown on the same board next to the current one
 		Page      map[string]string `json:"page"`
+		Setup     setup             `json:"setup"` // profiles and rules, see setup.go
 	}
 }
 
@@ -44,12 +45,15 @@ func openStore() *store {
 	b, err := os.ReadFile(s.path)
 	if err == nil && json.Unmarshal(b, &s.data) != nil {
 		_ = os.Rename(s.path, s.path+".bad") // broken by hand or by a full disk: kept for the user, not overwritten
-		s.data.Current, s.data.Computers, s.data.Beside, s.data.Page = "", nil, nil, nil
+		s.data.Current, s.data.Computers, s.data.Beside, s.data.Page, s.data.Setup = "", nil, nil, nil, setup{}
 	}
 	s.data.Computers = slices.DeleteFunc(s.data.Computers, func(c computer) bool { return !reAddress.MatchString(c.Address) })
 	s.data.Beside = slices.DeleteFunc(s.data.Beside, func(a string) bool { return !reAddress.MatchString(a) })
 	if s.find(s.data.Current) < 0 {
 		s.data.Current = ""
+	}
+	if !s.data.Setup.valid() {
+		s.data.Setup = setup{}
 	}
 	if s.data.Page == nil {
 		s.data.Page = map[string]string{}

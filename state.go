@@ -12,6 +12,7 @@ type State struct {
 	Host    Host    `json:"host"`
 	GPUs    []GPU   `json:"gpus"`
 	Model   *Model  `json:"model"`
+	Asked   int     `json:"asked,omitempty"`  // answers that other programs are getting now, see access.go
 	Beside  []State `json:"beside,omitempty"` // more machines on the same board, card IDs start with their address
 }
 

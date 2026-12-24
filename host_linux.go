@@ -54,3 +54,18 @@ func (h *hostReader) Read() Host {
 	}
 	return h.proc.read(h.name, strings.SplitN(string(stat), "\n", 2)[0], string(mem), temp)
 }
+
+// programs are the names of everything that runs, in small letters. Programs of other users have only the
+// short name of 15 letters, their own ones the name of the file as well.
+func programs() (names []string) {
+	all, _ := filepath.Glob("/proc/[0-9]*/comm")
+	for _, f := range all {
+		if b, err := os.ReadFile(f); err == nil {
+			names = append(names, strings.ToLower(strings.TrimSpace(string(b))))
+		}
+		if exe, err := os.Readlink(filepath.Join(filepath.Dir(f), "exe")); err == nil {
+			names = append(names, strings.ToLower(filepath.Base(exe)))
+		}
+	}
+	return names
+}

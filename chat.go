@@ -101,6 +101,9 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 		}
 		wg.Wait()
 		list := []chatModel{}
+		if j, state := s.engine.job(); state == "asleep" { // the first question wakes it
+			list = append(list, chatModel{Server: "vramap", Name: j.name, Bytes: float64(j.size)})
+		}
 		for _, f := range found {
 			list = append(list, f...)
 		}
@@ -135,7 +138,16 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 	}
 	// The page names a server from the list, never an address.
 	url, key := "", ""
-	for _, c := range s.servers() {
+	if q.Server == "vramap" {
+		c, err := s.engine.wake(r.Context())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		defer s.engine.busy()()
+		url, key = c.url, c.key
+	}
+	for _, c := range s.chats {
 		if c.name == q.Server {
 			url, key = c.url, c.key
 		}

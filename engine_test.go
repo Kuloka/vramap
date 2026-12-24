@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func TestMain(m *testing.M) {
 		return ""
 	}
 	if os.Args[1] == "--help" {
-		fmt.Println("-fitt, --fit-target MiB")
+		fmt.Println("-fitt, --fit-target MiB\n--spec-type none,ngram-simple")
 		return
 	}
 	devices := strings.Split(arg("--device"), ",")
@@ -43,7 +44,7 @@ func TestMain(m *testing.M) {
 		time.Sleep(300 * time.Millisecond) // time to be stopped after the measurement
 	}
 	need, _ := strconv.Atoi(os.Getenv("FAKE_LLAMA"))
-	if spare, _ := strconv.Atoi(arg("--fit-target")); spare < need {
+	if spare, _ := strconv.Atoi(strings.Split(arg("--fit-target"), ",")[0]); spare < need {
 		fmt.Println("0.01.0 E ggml_backend_cuda_buffer_type_alloc_buffer: allocating 900.00 MiB on device 3: cudaMalloc failed: out of memory")
 		os.Exit(1)
 	}
@@ -53,14 +54,28 @@ func TestMain(m *testing.M) {
 		fmt.Printf("0.01.0 D load_tensors: layer  %d assigned to device %s, is_swa = 0\n", i, devices[min(i/2, len(devices)-1)])
 	}
 	fmt.Println("0.01.0 I load_tensors: offloaded 16/16 layers to GPU")
+	calls := 0
 	_ = http.ListenAndServe("127.0.0.1:"+arg("--port"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
 			fmt.Fprint(w, `{"status":"ok"}`)
 		} else if r.Header.Get("Authorization") != "Bearer "+os.Getenv("LLAMA_API_KEY") {
 			w.WriteHeader(http.StatusUnauthorized)
-		} else if r.URL.Path == "/completion" && os.Getenv("FAKE_COLD") != "" && arg("--fit-target") == "1024" {
+		} else if r.URL.Path == "/completion" && os.Getenv("FAKE_COLD") != "" && strings.HasPrefix(arg("--fit-target"), "1024") {
 			fmt.Println("0.02.0 E ggml_cuda: CUDA error: out of memory")
 			os.Exit(1)
+		} else if r.URL.Path == "/v1/chat/completions" {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			b, _ := io.ReadAll(r.Body)
+			speed := 100 + len(devices) // more cards are a little faster here, inside the spread
+			if arg("--cache-type-k") != "" {
+				speed = 90
+			} else if arg("--spec-type") != "" && strings.Contains(string(b), "Rename") {
+				speed = 300
+			}
+			calls++
+			fmt.Fprintf(w, `{"choices":[{"message":{"content":"hi"}}],"timings":{"prompt_ms":20,"predicted_per_second":%d}}`, speed+calls%5*4)
+		} else if r.URL.Path == "/args" {
+			fmt.Fprint(w, strings.Join(os.Args[1:], " "))
 		} else if r.URL.Path == "/die" {
 			fmt.Println("0.02.0 E ggml_cuda: CUDA error: out of memory")
 			os.Exit(1)
@@ -86,7 +101,7 @@ func startModel(t *testing.T, need string) *server {
 	t.Setenv("FAKE_LLAMA", need)
 	s, _ := modelServer(t)
 	exe, _ := os.Executable()
-	s.engine = &engine{given: exe}
+	s.engine, s.tune = &engine{given: exe}, &tuner{}
 	t.Cleanup(s.engine.stop)
 	for _, m := range s.models.scan() {
 		if m.Name == "a" {
@@ -150,7 +165,7 @@ func TestEngineTakesFewestCards(t *testing.T) {
 		{18000, []cardFree{{"CUDA0", 7000}, {"CUDA1", 23000}, {"CUDA2", 7000}}, "CUDA1", 1024},
 		{9000, []cardFree{{"CUDA0", 7000}, {"CUDA1", 100}, {"CUDA2", 7000}}, "CUDA0 CUDA2", 1024},
 	} {
-		if names, spare := layout(x.need, x.cards); strings.Join(names, " ") != x.names || spare != x.spare {
+		if names, spare := layout(x.need, x.cards, &job{}); strings.Join(names.names, " ") != x.names || spare != x.spare {
 			t.Error(x.need, names, spare)
 		}
 	}
