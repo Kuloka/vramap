@@ -73,6 +73,27 @@ A 40 GB model does not fit on one 8 GB card, but it does fit on eight of them. I
 
 vramap uses the `llama-server` from your PATH, the one inside Ollama, or `-llama-server path`. It must be from December 2025 or newer. The first start on a computer can take half a minute longer, the driver prepares its code then. Another program that takes memory later can still slow things down or stop the model, vramap says so when it happens.
 
+## Start it your way
+
+All of this is in Models, Will it fit, and nothing has to be touched for a normal start.
+
+- **A rule for every card:** may take all, leave 1 to 16 GB, do not touch. Also with the right mouse button on a card, its line then shows the rule.
+- **Settings of the start:** context, the reserve on every card, as few cards as possible or all of them, and the memory of the conversation in 16 or 8 bits. 8 bits take about half the space, answers can become slightly worse.
+- **Guess ahead:** the model takes guesses from the text that is already there. It needs no second model. It helps when text repeats, such as changing code, and may give nothing in a conversation.
+- **Profiles:** save a set under a name and switch to it here or with the right button on the model card.
+- **Find the best settings:** vramap starts the model with several sets, asks each the same eight questions and shows the first word, the speed and the spread. Another set wins only if it is faster beyond the spread. With a large model it takes minutes. Close games before that, they spoil the numbers.
+
+## Rules
+
+The Rules button. Everything here is off until you turn it on, and works without an open page.
+
+- **Access for other programs:** a code editor, a bot or another chat on this computer gets one address, `http://127.0.0.1:7070/v1`, and a key, in the OpenAI format. It leads to the model started by vramap, whichever it is. Programs on other computers cannot use it.
+- **Idle model:** after the chosen time without a question it leaves the memory. The next question loads it again, that takes as long as a start.
+- **Pause when hot:** new questions wait until the cards are 8 °C cooler, from other programs too.
+- **While a program runs:** when a game or another program from your list starts, the model frees the cards or switches to a profile. When it closes, the model comes back.
+
+The rules cover the model that vramap has started, not the ones in Ollama.
+
 ## Test chat
 
 <img src="docs/media/chat.gif" width="900" alt="The model writes code in the chat while the board shows the card at work">
@@ -86,7 +107,7 @@ The right mouse button opens a menu on the board, on a card, in the chat and on 
 - Stop an answer, ask again, edit a question, give the model an instruction.
 - Replace the model: vramap takes the loaded Ollama model out of memory and loads the chosen one. The same button is on the model card, in the chat and in the Models window.
 - Load an Ollama model into memory or take it out. If another program is getting an answer, Ollama takes the model out after it. `llama-server` cannot do this.
-- Cooldown: when a card reaches the chosen temperature, the answer in vramap stops and the next message waits until the card is 8 °C cooler. It holds only the chat of vramap, not other programs that use the model.
+- Cooldown: when a card reaches the chosen temperature, the answer in vramap stops and the next message waits until the card is 8 °C cooler. Programs that use the address from Rules wait too, others do not.
 - Put notes and a panel with these buttons on the board. They stay in this browser.
 
 ## A server without a screen
@@ -114,7 +135,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 
 ## What it remembers, and what works offline
 
-- One file on the computer where vramap runs: `%APPDATA%\vramap\settings.json` on Windows, `~/.config/vramap/settings.json` on Linux. It holds the machines that have answered over SSH, the last reading of each, card places, notes and settings. No passwords, keys or chat messages.
+- One file on the computer where vramap runs: `%APPDATA%\vramap\settings.json` on Windows, `~/.config/vramap/settings.json` on Linux. It holds the machines that have answered over SSH, the last reading of each, card places, notes and settings. No passwords, keys or chat messages. The key for other programs, if you turn it on, is in the file `api-key` next to it.
 - The next start opens the machine that was on the board last. Every machine has its own card places and notes.
 - The internet is never needed. For another machine the local network is enough.
 - A machine that is switched off stays on the board in gray with the time of its last reading. vramap tries again every few seconds and connects by itself.
@@ -139,7 +160,8 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 ## Tested
 
 - On a real computer with Windows 11 and one RTX 4090, with models from Ollama, and in WSL.
-- The test chat was used with Ollama. With `llama-server` it was tested only through a stand-in.
+- The test chat was used with Ollama and with a model started by vramap.
+- The rules of cards, the 8-bit memory, the access, the rule for a program and the search for the best settings were used with the real engine and a small model on the RTX 4090, the rules of cards on eight virtual ones. With a small model, guessing ahead made changing a piece of repetitive code twice as fast and a conversation no faster.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
 - The Windows app was installed, updated while running, started and removed on Windows 11. Every release is installed and started on Windows and Ubuntu by GitHub before it is published, but there is no graphics card on those machines.
