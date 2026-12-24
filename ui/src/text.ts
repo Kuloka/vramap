@@ -2,6 +2,7 @@
 import type { GPU } from "./types";
 
 const en = {
+  lab: "Playground", labCards: "Cards", labKind: "model of the card", labTrouble: "trouble", labAdd: "Add a card", labNoModel: "No model", labAll: "over all cards", labFew: "over the fewest cards", labOutside: "The rest is in the memory of the computer, so answers are slow.", labStopped: "The model has stopped, a card is missing.", labRoom: "Air around the cards", labWire: "Where the readings come from", labTwo: "A second computer on the board", labSays: "What the board says", labShare: "Copy the link", labReset: "Start over", labNote: "All of this is a simulation. The sizes of the models are approximate, 4 bits and 8192 tokens.", labTry: "No card at hand? Try the board in the playground", labTroubles: { none: "works", hot: "fan failed", narrow: "bad riser", full: "memory is full", silent: "no sensors", lost: "falls off" }, labWires: { here: "This computer", ssh: "Another computer over SSH", cut: "SSH connection is lost", driver: "The driver has stopped answering", missing: "The driver is not installed", stopped: "vramap has stopped" },
     log: "Open llama.cpp log", language: "Language", fit: "Fit", cards: (n: number) => n + (n === 1 ? " card" : " cards"),
   ok: "Working", hot: "Fan failed", lost: "Card lost", narrow: "Bad riser", idle: "Idle", server: "Processor", ram: "Memory", model: "Model",
   load: "load", W: "W", GB: "GB", layers: "layers", noConn: "no connection", close: "Close",
@@ -50,6 +51,7 @@ export type Text = typeof en;
 export type Lang = "en" | "zh" | "ru";
 
 const ru: Text = {
+  lab: "Плейграунд", labCards: "Видеокарты", labKind: "модель карты", labTrouble: "поломка", labAdd: "Добавить карту", labNoModel: "Без модели", labAll: "на все карты", labFew: "на меньшее число карт", labOutside: "Остальное в памяти компьютера, поэтому ответы медленные.", labStopped: "Модель остановилась, не хватает карты.", labRoom: "Воздух у карт", labWire: "Откуда показания", labTwo: "Второй компьютер на доске", labSays: "Что говорит доска", labShare: "Скопировать ссылку", labReset: "Начать заново", labNote: "Всё это симуляция. Размеры моделей примерные, для 4 бит и 8192 токенов.", labTry: "Нет карты под рукой? Попробуй доску в плейграунде", labTroubles: { none: "работает", hot: "встал вентилятор", narrow: "плохой райзер", full: "память забита", silent: "нет датчиков", lost: "отвалилась" }, labWires: { here: "Этот компьютер", ssh: "Другой компьютер по SSH", cut: "Связь по SSH пропала", driver: "Драйвер перестал отвечать", missing: "Драйвер не установлен", stopped: "vramap остановлен" },
     log: "Открыть лог llama.cpp", language: "Язык", fit: "Вписать", cards: (n: number) => n + " " + (n === 1 ? "карта" : n < 5 ? "карты" : "карт"),
   ok: "Работает", hot: "Встал вентилятор", lost: "Карта отвалилась", narrow: "Плохой райзер", idle: "Простой", server: "Процессор", ram: "Память", model: "Модель",
   load: "загрузка", W: "Вт", GB: "ГБ", layers: "слои", noConn: "нет связи", close: "Закрыть",
@@ -96,6 +98,7 @@ const ru: Text = {
 };
 
 const zh: Text = {
+  lab: "试验场", labCards: "显卡", labKind: "显卡型号", labTrouble: "故障", labAdd: "添加显卡", labNoModel: "无模型", labAll: "分到所有显卡", labFew: "用最少的显卡", labOutside: "其余部分在电脑内存中，因此回答较慢。", labStopped: "缺少一张显卡，模型已停止。", labRoom: "显卡周围气温", labWire: "数据来源", labTwo: "面板上的第二台电脑", labSays: "面板提示", labShare: "复制链接", labReset: "重新开始", labNote: "以上均为模拟。模型大小为近似值，按 4 位和 8192 个词元计算。", labTry: "手边没有显卡？在试验场中试用面板", labTroubles: { none: "正常", hot: "风扇故障", narrow: "转接线不良", full: "显存已满", silent: "无传感器", lost: "掉线" }, labWires: { here: "这台电脑", ssh: "通过 SSH 连接的另一台电脑", cut: "SSH 连接中断", driver: "驱动停止响应", missing: "未安装驱动", stopped: "vramap 已停止" },
   log: "打开 llama.cpp 日志", language: "语言", fit: "适应窗口", cards: (n: number) => n + " 张显卡",
   ok: "正常", hot: "风扇故障", lost: "显卡掉线", narrow: "转接线不良", idle: "空闲", server: "处理器", ram: "内存", model: "模型",
   load: "负载", W: "W", GB: "GB", layers: "层", noConn: "无连接", close: "关闭",

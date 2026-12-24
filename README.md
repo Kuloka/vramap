@@ -32,12 +32,16 @@ The first start takes three short steps: what was found, whether the model answe
 
 <img src="docs/media/start.gif" width="900" alt="The first start: found hardware, checking a model, choosing a temperature">
 
+### Without a graphics card
+
+Open the [playground](https://kuloka.github.io/vramap/demo/#lab). Put a server together from any cards, choose a model and break something: a fan, a riser, the driver, the SSH connection. The board shows it the same way as on a real machine. The link in the address bar keeps the whole server, so you can send it with an issue. It is a simulation, it does not replace a test on real hardware.
+
 ### From the terminal
 
 The board opens at http://127.0.0.1:7070.
 
     vramap                      this machine
-    vramap -demo                a simulated server, no GPU needed
+    vramap -demo                the playground: a simulated server, no GPU needed
     vramap -log server.log      also show where the model layers are
 
 To get the layers, start llama.cpp with `-v` and save its output:

@@ -7,6 +7,7 @@ import { SCENES } from "./demo";
 import { feed, isDemo, type Known } from "./feed";
 import { Glyph, Logo } from "./Glyph";
 import { oldSince, problems, when, whole } from "./gpu";
+import { Lab } from "./Lab";
 import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
@@ -32,7 +33,7 @@ export function App() {
   const [lang, setLang] = useState(firstLang), L = TEXT[lang];
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
-  const [chat, setChat] = useState(false);
+  const [chat, setChat] = useState(false), [lab, setLab] = useState(isDemo && /^#(lab$|cards=)/.test(location.hash));
   const t = useSyncExternalStore(talk.subscribe, talk.snapshot), [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
   // The start screen comes once, the logo brings it back. In the simulation it is asked for by the address.
   const [start, setStart] = useState<number | null>(() => location.hash === "#start" || (!isDemo && !storage.get("welcome")) ? 0 : null);
@@ -113,6 +114,7 @@ export function App() {
         <button className="word" id="modelsBtn" aria-label={L.models} title={L.models} onClick={() => setDialog("models")}><Glyph name="layers" /><span>{L.models}</span></button>
         {!isDemo && <button className="word" id="chatBtn" aria-pressed={chat} aria-label={L.chatTitle} title={L.chatTitle} onClick={() => setChat(!chat)}><Glyph name="chat" /><span>{L.chat}</span></button>}
         <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
+        {isDemo && <button className="word" id="labBtn" aria-pressed={lab} aria-label={L.lab} title={L.lab} onClick={() => setLab(!lab)}><Glyph name="rules" /><span>{L.lab}</span></button>}
         {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span><span className="brief">{L.logShort}</span></button>}
         {!isDemo && <button className="word" id="rulesBtn" aria-label={L.rules} title={L.rules} onClick={() => setDialog("rules")}><Glyph name="rules" /><span>{L.rules}</span></button>}
         {inApp && <button className="word" id="browserBtn" aria-label={L.inBrowser} title={L.inBrowser} onClick={() => window.open(location.href)}><Glyph name="out" /><span>{L.inBrowser}</span></button>}
@@ -143,6 +145,7 @@ export function App() {
       {start !== null && <Start step={start} state={full} lang={lang} L={L} onStep={setStart} onLang={pickLang} onConnect={() => setDialog("connect")} onDone={begun} />}
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
+      {lab && start === null && <Lab state={full} status={status} bad={bad} lang={lang} L={L} onSelect={setSelected} onClose={() => setLab(false)} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
       {dialog === "rules" && <Rules lang={lang} L={L} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}

@@ -28,7 +28,7 @@ export function Connect({ state, lang, L, onClose }: { state: State | null; lang
   return (
     <Dialog small title={L.connectTitle} L={L} onClose={onClose}>
       <div className="scroll">
-        {isDemo && <section><p className="plain">{L.demoConnect}</p></section>}
+        {isDemo && <section><p className="plain">{L.demoConnect}</p>{!window.VRAMAP_DEMO && <p><a href="./">{L.back}</a></p>}</section>}
         <section>
           <h3>{L.thisPc}</h3>
           {!machine && !isDemo && (found || <p className="bad">{state?.error === "nvidia-smi-failed" ? L.smiBad : state?.error ? L.noSmi : L.none}</p>)}
@@ -37,6 +37,7 @@ export function Connect({ state, lang, L, onClose }: { state: State | null; lang
             <p>{L.steps}</p>
             <p>{L.check}</p>
             <Command text="nvidia-smi -L" L={L} />
+            {!isDemo && <p><a id="toLab" href="?demo#lab">{L.labTry}</a></p>}
           </details>
         </section>
         <section>
