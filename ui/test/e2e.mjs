@@ -72,8 +72,20 @@ const checks = {
     const node = path.basename(process.execPath); await p.eval("document.querySelector('#program').focus()"); await p.s("Input.insertText", { text: node }); await p.key("Enter"); await p.until(`${text("#programs")}.includes("Take the model out")`); await pic("rules"); e = await state("asleep"); assert.equal(e.why, node); assert.equal((await v1(key)).status, 503);
     await p.until(`${text("[data-id=model]")}.includes("Paused while")`); await p.click("#programs .known button"); await state("ready", "cut");
     await set("#idle", "30"); await p.until("document.querySelector('#idle').value==='30'"); assert.equal((await get("api/setup")).idle, 30); await p.click("text:Turn off"); await p.until("!document.querySelector('#access code')"); assert.equal((await v1(key)).status, 403);
+    // The record knows how fast the answers were, and a question can be asked from there.
+    await p.eval("document.querySelector('dialog .title button').click()"); await sleep(300); await p.click("#historyBtn"); await p.until("document.querySelector('#why .main:not(:disabled)')"); await p.click("#why .main"); await p.until(`${text("#why")}.includes("tokens/s")`); await pic("why-real");
     await fetch(base + "api/engine", { method: "DELETE", headers: h }); await state("off");
     await p.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300); assert.ok(await p.eval("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('dialog').scrollWidth<=innerWidth"), "the rules are wider than the phone"); await pic("rules-phone");
+    return p;
+  },
+  async "what happened: a fault is written down, its record, the reason in the simulation"() {
+    const p = await c.page(), pic = n => process.env.SHOTS ? p.shot(path.join(process.env.SHOTS, n + ".png")) : null; await p.goto(base + "?demo"); await p.until("document.querySelector('.card')");
+    await p.eval("document.querySelectorAll('#scenes button')[1].click()"); await p.until("document.querySelector('.hot')"); await p.click("#historyBtn"); await sleep(400); await p.until(`${text("#why")}.includes("slowed down by heat")`); await pic("why");
+    await p.until(`${text("#troubles")}.includes("overheated")`); await p.click("#troubles .known button"); await p.until(`${text("#tape h3")}.includes("overheated")`); await pic("record");
+    const time = await p.eval(text("#tape figcaption b")); await p.eval("document.querySelector('#tape input').focus()"); for (let i = 0; i < 5; i++) await p.key("ArrowLeft"); await p.until(`${text("#tape figcaption b")}!==${JSON.stringify(time)}`, "the keyboard moves the moment");
+    await p.eval("document.querySelectorAll('.kinds button')[2].click()"); await p.until("document.querySelectorAll('.kinds button')[2].getAttribute('aria-pressed')==='true'");
+    await p.click("text:Back to the last minutes"); await p.until("document.querySelector('#why')"); await p.click("#troubles .known li button:last-child"); await p.until(`${text("#troubles")}.includes("Nothing has happened yet")`);
+    await p.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300); assert.ok(await p.eval("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('dialog').scrollWidth<=innerWidth"), "the record is wider than the phone"); await pic("why-phone");
     return p;
   },
   async "start screen: three steps, once, the logo brings it back"() {

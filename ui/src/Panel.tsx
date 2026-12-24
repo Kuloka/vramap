@@ -9,10 +9,10 @@ import { talk } from "./talk";
 import type { Lang, Text } from "./text";
 import type { Reading } from "./types";
 
-interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onLog: () => void; id: string; state: Whole; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
+interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onHistory: () => void; onLog: () => void; id: string; state: Whole; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
 
 /** The details of one card. The parent gives it a key, so the side is chosen once per opening and stays. */
-export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, onLog }: Props) {
+export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, onHistory, onLog }: Props) {
   const box = useRef<HTMLElement>(null), ai = useSyncExternalStore(talk.subscribe, talk.snapshot);
   useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setRoom("panel", innerWidth > 1240 && !box.current!.classList.contains("west") ? 320 : 0); }, [id]);
   useLayoutEffect(() => () => board.setRoom("panel", 0), []);
@@ -79,6 +79,7 @@ export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, 
         )}
         {notes.map(t => <p key={t}>{t}</p>)}
         {id === "model" && !isDemo && !state.machine && <Work L={L} />}
+        {(g || (id === "model" && m)) && <div className="row"><button onClick={onHistory}><Glyph name="history" />{g ? L.history : L.why}</button></div>}
         {id === "model" && <div className="row">{!isDemo && !state.machine && ai.models?.some(m => m.server === "ollama") && <button className="main" aria-haspopup="menu" disabled={!!ai.working} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.x, r.bottom + 4, { on: "pick" }); }}><Glyph name="swap" />{ai.models.some(m => m.loaded) ? L.swap : L.load2}</button>}<button className="main" onClick={onModels}><Glyph name="layers" />{L.lookInside}</button>{!m && !isDemo && <button onClick={onLog}><Glyph name="log" />{L.log}</button>}</div>}
       </div>
     </aside>

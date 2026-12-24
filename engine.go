@@ -42,6 +42,8 @@ type engine struct {
 	done   chan struct{}
 	drafts bool // this llama-server can guess ahead
 
+	gpus func() []GPU // the cards as the driver sees them, nil in tests
+
 	waking  sync.Mutex
 	last    *job      // what runs, or ran before it was put to sleep
 	blocked string    // why it may not wake up: a program from the rules, or "tune"
@@ -354,6 +356,46 @@ func (e *engine) job() (*job, string) {
 type cardFree struct {
 	name string
 	free int
+	hide int // taken by other programs, but free in the eyes of the engine
+}
+
+// honest corrects the free memory by the driver. On Windows the engine does not see what other programs have taken,
+// a game for example, and would put a part of the model into the slow system memory without a word.
+func honest(cards []cardFree, gpus []GPU) []cardFree {
+	for i, c := range cards {
+		for _, g := range gpus {
+			if c.name == "CUDA"+strconv.Itoa(g.Index) && !g.Lost && g.MemTotal != nil && g.MemUsed != nil {
+				if real := max(0, int(*g.MemTotal-*g.MemUsed)); c.free-real > 128 {
+					cards[i].free, cards[i].hide = real, c.free-real
+				}
+			}
+		}
+	}
+	return cards
+}
+
+// settled reads the cards when the memory of the model before is free again.
+func (e *engine) settled(ctx context.Context) []GPU {
+	if e.gpus == nil {
+		return nil
+	}
+	used := func(l []GPU) (n float64) {
+		for _, g := range l {
+			if g.MemUsed != nil {
+				n += *g.MemUsed
+			}
+		}
+		return n
+	}
+	now := e.gpus()
+	for i := 0; i < 10 && ctx.Err() == nil; i++ {
+		time.Sleep(100 * time.Millisecond)
+		before := used(now)
+		if now = e.gpus(); used(now) > before-64 {
+			break
+		}
+	}
+	return now
 }
 
 // usualSpare is left free on every card when there is enough memory, tightSpare when a part goes to the system memory anyway.
@@ -387,7 +429,7 @@ func choose(need int, cards []cardFree, spare int, j *job) (s split, ok bool) {
 	}
 	for _, c := range cards {
 		if take[c.name] || !ok && j.rules[c.name] >= 0 {
-			s.names, s.keep = append(s.names, c.name), append(s.keep, keep(c))
+			s.names, s.keep = append(s.names, c.name), append(s.keep, keep(c)+c.hide)
 		}
 	}
 	return s, ok
@@ -432,6 +474,7 @@ func (e *engine) begin(j *job) {
 		spare, need := first, 0
 		var on split
 		var cards []cardFree
+		gpus := e.settled(ctx)
 		for {
 			e.mu.Lock()
 			e.now.Spare = spare
@@ -441,12 +484,15 @@ func (e *engine) begin(j *job) {
 				if need > 0 {
 					return false // only the first start measures all cards
 				}
-				need, cards = n, c
+				need, cards = n, honest(c, gpus)
 				var s int
 				on, s = layout(n, c, j)
 				better = s != spare || len(on.names) != len(c)
-				for _, k := range on.keep {
-					better = better || k != spare
+				// With one card and enough room it takes the whole model in any case.
+				if one := len(c) == 1 && len(on.keep) == 1; !one || n*21 > (c[0].free+c[0].hide-on.keep[0])*20 {
+					for _, k := range on.keep {
+						better = better || k != spare
+					}
 				}
 				spare = s
 				return better
@@ -562,7 +608,7 @@ func (e *engine) run(all context.Context, j *job, spare int, on split, measured 
 						cards = nil
 					}
 					free, _ := strconv.Atoi(f[2])
-					cards = append(cards, cardFree{f[1], free})
+					cards = append(cards, cardFree{name: f[1], free: free})
 				}
 				listing = f != nil
 				if n != nil && !asked && len(cards) > 0 {

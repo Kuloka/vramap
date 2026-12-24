@@ -2,6 +2,8 @@
 // The simulation in demo.ts sends exactly the same shape.
 
 /** null means "no sensor". */
+import type { Trouble } from "./why.ts";
+
 export type Reading = number | null;
 
 export interface State {
@@ -20,6 +22,8 @@ export interface State {
   model: Model | null;
   /** Answers that other programs are getting now, left out when there are none. */
   asked?: number;
+  /** The last trouble that was written down, see history.go. */
+  event?: Trouble;
   /** A model that vramap has taken out of memory: nobody asked ("idle"), or this program needs the cards. */
   asleep?: { name: string; why: string };
   /** More machines on the same board. IDs of their cards start with the address. */

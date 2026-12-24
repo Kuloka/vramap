@@ -14,7 +14,7 @@ import (
 )
 
 func TestRulesOfCards(t *testing.T) {
-	cards := []cardFree{{"CUDA0", 7900}, {"CUDA1", 7900}, {"CUDA2", 7900}}
+	cards := []cardFree{{name: "CUDA0", free: 7900}, {name: "CUDA1", free: 7900}, {name: "CUDA2", free: 7900}}
 	for _, x := range []struct {
 		name  string
 		need  int
@@ -45,6 +45,34 @@ func TestRulesOfCards(t *testing.T) {
 	j := job{longest: 4096}.with(engineOptions{Context: 9000, Cards: map[string]int{"GPU-b": -1, "gone": 512}}, []GPU{{ID: "GPU-a"}, {ID: "GPU-b", Index: 1}})
 	if len(j.rules) != 1 || j.rules["CUDA1"] != -1 || j.opts.Context != 4096 {
 		t.Errorf("%+v", j)
+	}
+}
+
+// On Windows the engine takes the memory of a game for free.
+func TestMemoryOfOtherPrograms(t *testing.T) {
+	mib := func(v float64) *float64 { return &v }
+	gpus := []GPU{{MemTotal: mib(24564), MemUsed: mib(12564)}, {Index: 1, MemTotal: mib(24564), MemUsed: mib(500)}}
+	c := honest([]cardFree{{name: "CUDA0", free: 23036}, {name: "CUDA1", free: 23036}, {name: "CUDA2", free: 3000}}, gpus)
+	if c[0].free != 12000 || c[0].hide != 11036 || c[1].hide != 0 || c[2].free != 3000 {
+		t.Errorf("%+v", c)
+	}
+	if s, ok := choose(15000, c[:1], 1024, &job{}); ok || s.keep[0] != 1024+11036 {
+		t.Error("the model would push out the game:", s, ok)
+	}
+	if s, _ := choose(15000, c, 1024, &job{}); strings.Join(s.names, " ") != "CUDA1" {
+		t.Error(s)
+	}
+	if s, _ := choose(8000, c[:1], 1024, &job{rules: map[string]int{"CUDA0": 2048}}); s.keep[0] != 2048+11036 {
+		t.Error("the rule of the card is not kept:", s)
+	}
+	s := startModel(t, "1")
+	waitEngine(t, s.engine, "ready")
+	j, _ := s.engine.job()
+	s.engine.gpus = func() []GPU { return []GPU{{MemTotal: mib(8000), MemUsed: mib(7500)}} }
+	s.engine.start(j)
+	waitEngine(t, s.engine, "ready")
+	if a := args(t, s); !strings.Contains(a, "--device CUDA1,CUDA2,CUDA3,CUDA4,CUDA5,CUDA6,CUDA7") {
+		t.Error("a card full of something else was taken:", a)
 	}
 }
 

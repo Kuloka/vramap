@@ -7,6 +7,8 @@ import { SCENES } from "./demo";
 import { feed, isDemo, type Known } from "./feed";
 import { Glyph, Logo } from "./Glyph";
 import { oldSince, problems, when, whole } from "./gpu";
+import { box } from "./box";
+import { History, named } from "./History";
 import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
@@ -26,6 +28,8 @@ function firstLang(): Lang {
 /** In the desktop app a new window goes to the usual browser, see app/main.js. */
 const inApp = navigator.userAgent.includes("Electron/");
 
+const looked = () => storage.get("looked");
+
 export function App() {
   const { state, online, history } = useSyncExternalStore(feed.subscribe, feed.snapshot);
   const full = useMemo(() => state && whole(state, online), [state, online]), [known, setKnown] = useState<Known["computers"]>([]);
@@ -38,7 +42,8 @@ export function App() {
   const [start, setStart] = useState<number | null>(() => location.hash === "#start" || (!isDemo && !storage.get("welcome")) ? 0 : null);
   const begun = () => { if (!isDemo) storage.set("welcome", "1"); setStart(null); };
   const [dragging, setDragging] = useState(false);
-  const [dialog, setDialog] = useState<"models" | "connect" | "rules" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  const [dialog, setDialog] = useState<"models" | "connect" | "rules" | "history" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  useSyncExternalStore(box.subscribe, looked);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -81,7 +86,7 @@ export function App() {
   else if (state.error === "connecting") status = L.connecting + was;
   else if (state.error === "ssh-failed") [status, bad, go] = [L.sshFailed + was, true, () => setDialog("connect")];
   else if (!full!.gpus.length) [status, bad, go] = [state.error === "nvidia-smi-failed" ? L.smiBad : state.error ? L.noSmi : L.none, true, () => setDialog("connect")];
-  else { const all = problems(full!, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else status = L.allOk; }
+  else { const all = problems(full!, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else { const e = box.fresh(state.event); if (e) [status, bad, go] = [`${when(lang, e.id)}: ${named(e, L)}`, true, () => setDialog("history")]; else status = L.allOk; } }
   useEffect(() => { document.title = bad ? status + ", vramap" : "vramap"; }, [bad, status]);
 
   const open = full && selected && (["ram", "model"].includes(selected) || [...full.mains, ...full.gpus].some(g => g.id === selected)) ? selected : null;
@@ -94,7 +99,7 @@ export function App() {
     const target: Target | null = card ? { on: card.classList.contains("extra") ? "extra" : "card", id: card.dataset.id! } : said ? { on: "message", i: Number(said.dataset.i) } : at.closest(".float") ? { on: "chat" } : at.closest("#space") ? { on: "board" } : null;
     if (target) { e.preventDefault(); openMenu(e.clientX, e.clientY, target); }
   };
-  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click(), connect: () => setDialog("connect"), known: known.map(k => k.address), whole: full };
+  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), history: () => setDialog("history"), log: () => file.current!.click(), connect: () => setDialog("connect"), known: known.map(k => k.address), whole: full };
 
   return (
     <div className={[isDemo ? "" : "live", start === null ? "" : start ? "start" : "start zero"].join(" ")} onContextMenu={rightClick}>
@@ -107,6 +112,7 @@ export function App() {
             {isDemo ? L.sim : state?.machine ? state.machine + ": " : ""}
             {go ? <button onClick={go}>{status}{more > 0 && ` (+${more})`}</button> : status}
           </p>
+          <button id="historyBtn" aria-label={L.history} title={L.history} onClick={() => setDialog("history")}><Glyph name="history" /></button>
         </div>
       </header>
       <div className="bar top">
@@ -145,9 +151,10 @@ export function App() {
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
       {dialog === "rules" && <Rules lang={lang} L={L} onClose={() => setDialog(null)} />}
+      {dialog === "history" && <History state={full} lang={lang} L={L} onClose={() => setDialog(null)} onModels={() => setDialog("models")} onRules={() => setDialog("rules")} onCard={id => { setDialog(null); setSelected(id); }} />}
       {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
       {full && open && <Panel key={open + lang} id={open} state={full} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
-        onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
+        onMenu={openMenu} onModels={() => setDialog("models")} onHistory={() => setDialog("history")} onLog={() => file.current!.click()} />}
       {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
     </div>
   );

@@ -66,6 +66,7 @@ The same works on the demo page: the file is read by the browser and is not uplo
 A 40 GB model does not fit on one 8 GB card, but it does fit on eight of them. In Models, Will it fit, press Start on the cards:
 
 - The engine, `llama-server`, measures the model together with its working buffers. vramap then takes the fewest cards that hold all of it, because every extra card adds a little delay.
+- What other programs hold on the cards is counted by the driver. On Windows the engine alone does not see it.
 - 1 GB stays free on each card. If the model would not fit that way, down to 0.25 GB, because even 1 GB of the model in the system memory costs far more speed than an extra card.
 - What does not fit goes to the system memory. That is slower, but it does not run out of memory. If the model needs more than the cards and the system have together, it is not started at all.
 - If a card still refuses, vramap tries again with more memory left free, up to 3 GB, and then says so.
@@ -93,6 +94,16 @@ The Rules button. Everything here is off until you turn it on, and works without
 - **While a program runs:** when a game or another program from your list starts, the model frees the cards or switches to a profile. When it closes, the model comes back.
 
 The rules cover the model that vramap has started, not the ones in Ollama.
+
+## What happened, and why it is slow
+
+The button with a clock next to the status, or the right mouse button on a card.
+
+- **Last minutes.** vramap keeps 15 minutes of temperature, load, memory, power, clock and lanes of every card, and shows when the model was answering. Move along the graph to see all the numbers of that second.
+- **Troubles.** When a card stops answering or overheats, the model stops, or a machine is lost over the network, vramap saves 5 minutes before that and one after. The last 20 records stay, also after a restart. If vramap itself was cut off by a crash or a power cut, the next start saves what was before it. Up to 5 seconds can be missing then.
+- **Why is it slow.** It names what the readings show: layers in the system memory, a card slowed down by heat, a narrow slot between two cards, another program on the card, full memory, a model that had to be loaded first, a long question. Every reason comes with its numbers. Check with a question makes the model work for a few seconds, because heat and lanes cannot be seen at rest.
+
+The records are in the folder `history` next to the settings file. There are no questions or answers in them, only how long the answers took. What other programs ask Ollama directly, vramap does not see, it only sees the load.
 
 ## Test chat
 
@@ -162,6 +173,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 - On a real computer with Windows 11 and one RTX 4090, with models from Ollama, and in WSL.
 - The test chat was used with Ollama and with a model started by vramap.
 - The rules of cards, the 8-bit memory, the access, the rule for a program and the search for the best settings were used with the real engine and a small model on the RTX 4090, the rules of cards on eight virtual ones. The search was also run with a 17 GB model (qwen3-coder 30B) on one card: 225 tokens/s in a conversation with the automatic settings, 204 with the 8-bit memory, 192 with guessing ahead. Guessing ahead made changing repetitive code faster, 293 instead of 216.
+- The record was tried on the RTX 4090 with a small model: speed of answers, a model that was ended by force, vramap ended by force, layers in the system memory, another program on the card. Heat, a lost card and narrow slots were tried only with sample data, a real power cut was not tried.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
 - The Windows app was installed, updated while running, started and removed on Windows 11. Every release is installed and started on Windows and Ubuntu by GitHub before it is published, but there is no graphics card on those machines.
