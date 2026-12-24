@@ -14,7 +14,7 @@
 
 Every part of the machine is a card you can move, and the lines say which layers of the model each graphics card holds. When a card overheats, falls off the bus or sits on a bad riser, you see it at once.
 
-It is one file. Everything stays on your computer: no account, no telemetry, no outside requests.
+Everything stays on your computer: no account, no telemetry, no outside requests.
 
 > **This is a beta.** It has been used on one real computer with one RTX 4090. Several cards were tested only with sample data, see [Tested](#tested). If you have such a server, please [say what works and what breaks](https://github.com/Kuloka/vramap/issues).
 
@@ -24,7 +24,7 @@ It is one file. Everything stays on your computer: no account, no telemetry, no 
 | --- | --- | --- |
 | Windows | [vramap-setup-windows-amd64.exe](https://github.com/Kuloka/vramap/releases/latest/download/vramap-setup-windows-amd64.exe) | Run it. No administrator rights needed |
 | Debian, Ubuntu, Mint | [vramap-linux-amd64.deb](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-amd64.deb), [vramap-linux-arm64.deb](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-arm64.deb) | `sudo apt install ./vramap-linux-amd64.deb` |
-| Other Linux | [vramap-linux-amd64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-amd64), [vramap-linux-arm64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-arm64) | `chmod +x`, then run it, or add `-install` |
+| Without the app | [vramap-windows-amd64.exe](https://github.com/Kuloka/vramap/releases/latest/download/vramap-windows-amd64.exe), [vramap-linux-amd64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-amd64), [vramap-linux-arm64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-arm64) | One small file for the terminal, the board opens in your browser |
 
 You need an NVIDIA card with its driver. The files are not signed, so Windows may show a warning.
 
@@ -46,7 +46,7 @@ To get the layers, start llama.cpp with `-v` and save its output:
 
 You can also open the log with the button or drop it on the page.
 
-The app opens in its own window and stops when you close it. The window is drawn by Edge, Chrome, Chromium or Brave that is already installed. With another browser it opens as a tab and stops a minute after you close it. The files are not signed, so Windows may show a warning.
+The app is a window of its own, made with Electron, around the same program. While it is open, the In the browser button or the address http://127.0.0.1:7070 shows the board in any browser too. Closing the window stops both. If another program has taken port 7070, the app finds a free one, and the button knows it.
 
 A model loaded in Ollama on this computer appears by itself. Ollama does not say how it split a model, so with several cards only the total is shown.
 
@@ -129,7 +129,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 - The test chat was used with Ollama. With `llama-server` it was tested only through a stand-in.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
-- Installing and removing was tested on Windows 11. The Linux package was unpacked and run in WSL with a stand-in for the browser, not yet on a Linux desktop.
+- The Windows app was installed, updated while running, started and removed on Windows 11. Every release is installed and started on Windows and Ubuntu by GitHub before it is published, but there is no graphics card on those machines.
 - Several cards, card loss and overheating were tested only with sample data. The ARM build was never started.
 
 If you have a server with several cards, please open an issue and say what works and what breaks.
@@ -150,8 +150,8 @@ The page is React and TypeScript in `ui/`. To change it you need Node 22.18 or n
     npm test             weights, model files, texts
     npm run e2e          the whole program in Chrome or Edge
 
-    ./build.sh 0.1.0     the page, all systems and the demo in docs/ for GitHub Pages (needs Node and Python)
+    ./build.sh 0.1.0     the app, the page, all systems and the demo in docs/ for GitHub Pages (needs Node and Python)
 
 ## License
 
-MIT. The Golos Text font in `web/` is under the SIL Open Font License, see `web/FONT-LICENSE.txt`. React is under MIT, see `web/REACT-LICENSE.txt`.
+MIT. The Golos Text font in `web/` is under the SIL Open Font License, see `web/FONT-LICENSE.txt`. React is under MIT, see `web/REACT-LICENSE.txt`. The app contains Electron and Chromium, their licenses are in its folder.

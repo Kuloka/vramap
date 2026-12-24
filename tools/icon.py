@@ -66,3 +66,10 @@ coff += struct.pack("<8sIIIIIIHHI", b".rsrc", 0, 0, len(section), at, at + len(s
 coff += section + relocations + struct.pack("<8sIhHBB", b".rsrc", 0, 1, 0, 3, 0) + struct.pack("<I", 4)
 (root / "rsrc_windows_amd64.syso").write_bytes(coff)
 print("rsrc_windows_amd64.syso", len(coff), "bytes")
+# The same pictures for the desktop app.
+at, head = 6 + 16 * len(sizes), struct.pack("<HHH", 0, 1, len(sizes))
+for s, d in zip(sizes, images):
+    head += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(d), at)
+    at += len(d)
+(root / "app/build/icon.ico").write_bytes(head + b"".join(images))
+(root / "app/build/icon.png").write_bytes(png(512))

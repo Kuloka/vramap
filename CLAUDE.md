@@ -26,8 +26,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `beside` in the state: more machines on one board. `whole()` in `gpu.ts` joins them for the board, everything about the model, chat and fit uses only the main machine
 - A line moved by the user (`links` in `board.ts`) is a drawing and is marked so, the readings keep their real machine
 - `store.go` the settings file: remembered machines with their last reading, and what the page saves through `ui/src/storage.ts`. Never put secrets there
-- `install_windows.go`, `install_linux.go` `-install`, `-uninstall`; `tools/deb.py` packs the .deb; `main.mode=setup` is the Windows installer
-- `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
+- `app/` the desktop app, Electron: `main.js` starts the Go program with `-child` and shows its page, `test.mjs` starts the built app and looks inside, `electron-builder.yml` makes the Windows installer and the .deb
+- `tools/icon.py` makes all icons: the exe (`.syso`) and `app/build/`
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
 - `ui/src/types.ts` the same contract as `state.go` (`Model` is in `llamalog.go`), change both together
@@ -45,7 +45,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 
 ## Rules
 
-- Go standard library only, no cgo. One file to download and run.
+- Go standard library only, no cgo. The program without the app stays one file to download and run.
+- The app has only `electron` and `electron-builder`, both for building. The window may show only our own page, no Node inside it.
 - The page uses only `react` and `react-dom`. No graph, icon or UI libraries. Ask before adding any package.
 - React renders once per reading. Fans, light, dragging and zoom write to refs in `board.ts` from one `requestAnimationFrame` loop, never through `setState`. Do not give React the attributes `board.ts` writes.
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.

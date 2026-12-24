@@ -40,6 +40,7 @@ const en = {
   wasAt: "from {t}", wasFrom: "Readings from {t}", nowOn: "on the board now", forget: "Forget", keeps: "vramap reconnects by itself when the computer is on again. The list is kept on this computer, without passwords and keys:",
   byHand: "by hand", byHandNote: "You moved this line yourself. The card still reports from here: {m}. A program cannot switch a card to another motherboard, only a cable can.", lineHint: "Pull the line to another motherboard", lineTo: "Connect the line to", mainboard: "Motherboard", boardName: "Name of the motherboard", boardNote: "Only a drawing, without readings. Pull the line of a graphics card here.", addBoard: "Add a motherboard", drawBoard: "Only a drawing", withData: "with readings", connectMore: "Connect a computer", realBoard: "really here", takeOff: "Take off the board", machine: "Computer", beside: "Beside", besideHint: "Show on the same board",
   start0: "A live map of your AI server", lead0: "vramap finds your graphics cards by itself and shows how hot they are, what they are busy with and which model they hold.", begin: "Get started", skip: "Straight to the board", further: "Next", before: "Back", openBoard: "Open the board", start1: "This is what I found", lead1: "These are live readings. If the cards are in another computer, connect it over SSH.", start2: "Check the model", lead2: "Choose a model and send it one question. You will see whether it answers and how fast.", start3: "When should it cool down?", lead3: "At this temperature the chat in vramap pauses until the card is 8 °C cooler. Other programs are not touched.", itAnswers: "It answers", startPage: "Start page",
+  inBrowser: "In the browser",
 };
 
 export type Text = typeof en;
@@ -85,6 +86,7 @@ const ru: Text = {
   wasAt: "данные от {t}", wasFrom: "Данные от {t}", nowOn: "сейчас на доске", forget: "Забыть", keeps: "Когда компьютер снова включится, vramap подключится сам. Список хранится на этом компьютере, без паролей и ключей:",
   byHand: "вручную", byHandNote: "Эту линию перенёс ты. Данные карты по-прежнему приходят отсюда: {m}. Программа не может переключить карту на другую плату, это делается только кабелем.", lineHint: "Потяни линию к другой материнской плате", lineTo: "Подключить линию к", mainboard: "Материнская плата", boardName: "Название платы", boardNote: "Только схема, без данных. Потяни сюда линию видеокарты.", addBoard: "Добавить плату", drawBoard: "Только схема", withData: "с данными", connectMore: "Подключить компьютер", realBoard: "на самом деле здесь", takeOff: "Убрать с доски", machine: "Компьютер", beside: "Рядом", besideHint: "Показать на той же доске",
   start0: "Живая карта твоего ИИ‑сервера", lead0: "vramap сам находит видеокарты и показывает, насколько они горячие, чем заняты и какую модель держат.", begin: "Начать", skip: "Сразу к доске", further: "Дальше", before: "Назад", openBoard: "Открыть доску", start1: "Вот что нашлось", lead1: "Это живые данные. Если видеокарты в другом компьютере, подключи его по SSH.", start2: "Проверь модель", lead2: "Выбери модель и задай ей один вопрос. Будет видно, отвечает ли она и как быстро.", start3: "Когда давать карте остыть?", lead3: "При этой температуре чат в vramap встанет на паузу, пока карта не остынет на 8 °C. Другие программы это не трогает.", itAnswers: "Отвечает", startPage: "Начальная страница",
+  inBrowser: "В браузере",
 };
 
 const zh: Text = {
@@ -115,6 +117,7 @@ const zh: Text = {
   wasAt: "{t} 的数据", wasFrom: "显示 {t} 的数据", nowOn: "当前显示", forget: "忘记", keeps: "电脑重新开机后，vramap 会自动重新连接。列表保存在这台电脑上，不含密码和密钥：",
   byHand: "手动", byHandNote: "这条线是你自己移动的。数据仍来自：{m}。程序不能把显卡切换到另一块主板，只能通过接线。", lineHint: "把线拖到另一块主板", lineTo: "连接到", mainboard: "主板", boardName: "主板名称", boardNote: "仅为示意，没有数据。把显卡的线拖到这里。", addBoard: "添加主板", drawBoard: "仅示意图", withData: "有数据", connectMore: "连接电脑", realBoard: "实际位置", takeOff: "从面板移除", machine: "电脑", beside: "并排", besideHint: "显示在同一面板上",
   start0: "你的 AI 服务器实时地图", lead0: "vramap 会自动找到显卡，显示它们的温度、负载以及承载的模型。", begin: "开始", skip: "直接进入面板", further: "下一步", before: "上一步", openBoard: "打开面板", start1: "已找到这些硬件", lead1: "这些是实时数据。如果显卡在另一台电脑上，请通过 SSH 连接。", start2: "检查模型", lead2: "选择一个模型，向它提一个问题，看看它能否回答、速度如何。", start3: "到多少度时暂停？", lead3: "达到该温度后，vramap 的聊天会暂停，直到显卡降低 8 °C。不影响其他程序。", itAnswers: "模型有回答", startPage: "起始页",
+  inBrowser: "在浏览器中打开",
 };
 
 export const TEXT: Record<Lang, Text> = { en, zh, ru };

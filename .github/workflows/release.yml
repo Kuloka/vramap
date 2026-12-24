@@ -1,20 +1,47 @@
-# A tag like v0.3.0 builds all systems and publishes them.
+# A tag like v0.3.0 builds the app on both systems, starts it, and publishes it only if it works.
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch: # builds and tests without publishing
 permissions:
   contents: write
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with: { go-version: stable }
+        with: { go-version: stable, cache: false }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: sh build.sh "${GITHUB_REF_NAME#v}"
-      - run: cd dist && sha256sum vramap-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" vramap-* SHA256SUMS --title "$GITHUB_REF_NAME" --latest --generate-notes
+      - run: case "$GITHUB_REF" in refs/tags/v*) v=${GITHUB_REF_NAME#v} ;; *) v=0.0.0-dev ;; esac; sh build.sh "$v"
+      - name: install it and start it
+        if: runner.os == 'Windows'
+        run: |
+          powershell -Command "Start-Process dist/app/vramap-setup-windows-amd64.exe -ArgumentList '/S' -Wait"
+          node app/test.mjs "$LOCALAPPDATA/Programs/vramap/vramap.exe"
+      - name: install it and start it
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb ./dist/app/vramap-linux-amd64.deb
+          xvfb-run -a node app/test.mjs /opt/vramap/vramap
+      - run: |
+          mkdir out; if [ "$RUNNER_OS" = Windows ]; then cp dist/app/*.exe dist/vramap-windows-*.exe out; else cp dist/app/*.deb dist/vramap-linux-* out; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ runner.os }}", path: out, retention-days: 3 }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: cd out && sha256sum vramap-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" vramap-* SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --latest --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

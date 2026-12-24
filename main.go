@@ -18,10 +18,7 @@ import (
 	"time"
 )
 
-var (
-	version = "dev"
-	mode    = "" // "app" in the build that opens its own window, "setup" in the one that installs itself first
-)
+var version = "dev"
 
 //go:embed web
 var webFS embed.FS
@@ -191,19 +188,6 @@ func (s *server) handler() http.Handler {
 	return s.guard(mux)
 }
 
-// untilClosed waits until no tab shows the board for a minute. There is no window to close, so the program
-// started from a menu would stay forever.
-func (s *server) untilClosed() {
-	for empty := 0; empty < 60; empty++ {
-		time.Sleep(time.Second)
-		s.mu.Lock()
-		if len(s.subs) > 0 {
-			empty = 0
-		}
-		s.mu.Unlock()
-	}
-}
-
 func main() {
 	addr := flag.String("addr", "127.0.0.1:7070", "address to listen on")
 	demo := flag.Bool("demo", false, "open the simulated server instead of this machine")
@@ -212,7 +196,7 @@ func main() {
 	every := flag.Duration("interval", time.Second, "how often to read the cards")
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	sshTo := flag.String("ssh", "", "show another Linux machine, user@host or user@host:port, with your SSH key")
-	app := flag.Bool("app", mode != "", "open in its own window and stop when it is closed")
+	child := flag.Bool("child", false, "started by the desktop app: do not open the browser, stop when the input closes")
 	llama := flag.Int("llama-port", 8080, "port of llama-server on this computer, for the test chat")
 	lib := &library{ollama: ollamaDir()}
 	flag.Func("models", "one more folder with .gguf models, can be repeated", func(d string) error {
@@ -222,40 +206,17 @@ func main() {
 		lib.extra = append(lib.extra, d)
 		return nil
 	})
-	doInstall := flag.Bool("install", false, "put vramap into the Start menu or the applications menu, for this user")
-	doUninstall := flag.Bool("uninstall", false, "undo -install, the settings stay")
 	ver := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *ver {
 		fmt.Println("vramap", version)
 		return
 	}
-	setup := mode == "setup" && flag.NFlag() == 0 && !isInstalled()
-	if *doInstall || *doUninstall || setup {
-		do := install
-		if *doUninstall {
-			do = uninstall
-		}
-		if err := do(); err != nil {
-			complain(err)
-			os.Exit(1)
-		}
-		if setup {
-			startInstalled()
-		}
-		return
-	}
 	if *every < 250*time.Millisecond {
 		*every = 250 * time.Millisecond
 	}
 	ln, err := net.Listen("tcp", *addr)
-	if err != nil && *app {
-		if isRunning(*addr) { // a second window of the program that is already open
-			if u := "http://" + *addr + "/"; !showWindow(u) {
-				openBrowser(u)
-			}
-			return
-		}
+	if err != nil && *child { // the usual address is taken, the window finds any other one
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
 	}
 	if err != nil {
@@ -292,16 +253,10 @@ func main() {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() { <-stop; s.store.flush(); os.Exit(0) }()
-	if *app {
-		go func() { log.Fatal(http.Serve(ln, s.handler())) }()
-		if !showWindow(url) {
-			openBrowser(url) // no Edge or Chrome here: an ordinary tab
-			s.untilClosed()
-		}
-		s.store.flush()
-		return
+	if *child {
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); s.store.flush(); os.Exit(0) }()
 	}
-	if !*noOpen {
+	if !*noOpen && !*child {
 		openBrowser(url)
 	}
 	log.Fatal(http.Serve(ln, s.handler()))

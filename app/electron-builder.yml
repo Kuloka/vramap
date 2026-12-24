@@ -1,0 +1,21 @@
+appId: io.github.kuloka.vramap
+productName: vramap
+copyright: MIT, Kuloka
+directories: { output: ../dist/app, buildResources: build }
+files: [main.js, build/icon.png]
+electronLanguages: [en-US, ru, zh-CN]
+extraResources: [{ from: "server/${os}-${arch}", to: server }]
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  include: build/installer.nsh
+  artifactName: vramap-setup-windows-amd64.exe
+linux:
+  target: [deb]
+  icon: build/icon.png
+  category: System
+  maintainer: Kuloka <282323404+Kuloka@users.noreply.github.com>
+deb: { artifactName: "vramap-linux-${arch}.deb" }

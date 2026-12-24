@@ -297,17 +297,3 @@ func TestSetMachine(t *testing.T) {
 		t.Error(w.Code)
 	}
 }
-
-func TestIsRunning(t *testing.T) {
-	s, _ := modelServer(t)
-	ts := httptest.NewServer(s.handler())
-	defer ts.Close()
-	if !isRunning(strings.TrimPrefix(ts.URL, "http://")) || isRunning("127.0.0.1:1") {
-		t.Error("wrong answer")
-	}
-	other := httptest.NewServer(http.NotFoundHandler())
-	defer other.Close()
-	if isRunning(strings.TrimPrefix(other.URL, "http://")) {
-		t.Error("another program was taken for vramap")
-	}
-}

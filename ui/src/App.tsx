@@ -21,6 +21,9 @@ function firstLang(): Lang {
   return (LANGS.find(l => l.id === saved) ?? LANGS.find(l => (navigator.language || "").startsWith(l.id)))?.id ?? "en";
 }
 
+/** In the desktop app a new window goes to the usual browser, see app/main.js. */
+const inApp = navigator.userAgent.includes("Electron/");
+
 export function App() {
   const { state, online, history } = useSyncExternalStore(feed.subscribe, feed.snapshot);
   const full = useMemo(() => state && whole(state, online), [state, online]), [known, setKnown] = useState<Known["computers"]>([]);
@@ -109,6 +112,7 @@ export function App() {
         {!isDemo && <button className="word" id="chatBtn" aria-pressed={chat} aria-label={L.chatTitle} title={L.chatTitle} onClick={() => setChat(!chat)}><Glyph name="chat" /><span>{L.chat}</span></button>}
         <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
         {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span><span className="brief">{L.logShort}</span></button>}
+        {inApp && <button className="word" id="browserBtn" aria-label={L.inBrowser} title={L.inBrowser} onClick={() => window.open(location.href)}><Glyph name="out" /><span>{L.inBrowser}</span></button>}
         <span id="langs" role="group" aria-label={L.language}>
           <Glyph name="globe" />
           {LANGS.map(l => <button key={l.id} lang={l.code} aria-label={l.name} title={l.name} aria-pressed={l.id === lang} onClick={() => pickLang(l.id)}>{l.short}</button>)}

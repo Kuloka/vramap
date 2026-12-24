@@ -1,0 +1,23 @@
+{
+  "name": "vramap",
+  "productName": "vramap",
+  "version": "0.0.0",
+  "description": "A live map of your AI server",
+  "homepage": "https://kuloka.github.io/vramap/",
+  "author": {
+    "name": "Kuloka",
+    "email": "282323404+Kuloka@users.noreply.github.com"
+  },
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --publish never",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
