@@ -154,6 +154,7 @@ button,select,textarea,input{transition:color .15s,background-color .15s,border-
 .bars{flex:none;display:flex;gap:2px;height:16px}.bars i{width:3px;height:16px;background:var(--mute)}
 /* The demo bar keeps only icons when space is short, the chosen one still has its name. */
 @media(max-width:1250px){#scenes button:not([aria-pressed=true]) span{display:none}}
+@media(min-width:1241px){.live header{max-width:min(560px,calc(100vw - 842px))}}@media(min-width:701px) and (max-width:1560px){.live .top:has(#browserBtn) .word span{display:none}}
 @media(max-width:1240px){.top .word span{display:none}header{max-width:calc(100vw - 450px)}}
 @media(max-width:1000px){.look{grid-template-columns:1fr 1fr}.look .side{grid-column:1/3}}
 /* A phone: the header over the whole width with the languages in it, all buttons at the bottom within reach of the thumb. */

@@ -65,6 +65,15 @@ const checks = {
     const q = await c.page({ still: true }); await q.goto(base + "?demo"); await q.until("document.querySelector('.card')"); await sleep(1500); assert.equal(await q.eval(opened + "+document.querySelectorAll('.spark').length"), 0);
     return p;
   },
+  async "a long message in the header stays clear of the buttons"() {
+    const p = await c.page({ lang: "ru" });
+    for (const q of ["", "?demo"]) { await p.goto(base + q); await p.until("document.querySelector('.card')"); for (const w of [1000, 1241, 1300, 1499, 1501, 1700]) {
+      await p.s("Emulation.setDeviceMetricsOverride", { width: w, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(120);
+      const room = await p.eval("(()=>{const s=document.querySelector('#status'),t=s.innerHTML;s.textContent='vramap закрылся не как обычно: пропал ток, сбой или закрыли силой. '.repeat(2);const r=document.querySelector('.top').getBoundingClientRect().left-document.querySelector('header').getBoundingClientRect().right;s.innerHTML=t;return r})()");
+      assert.ok(room > 0, `they overlap by ${-room} at ${w} ${q}`);
+    } }
+    return p;
+  },
   // p.click presses from the code, a mouse can still go through a button to what lies under it.
   async "a mouse reaches every button and card on the board"() {
     let p;
