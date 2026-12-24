@@ -1,6 +1,7 @@
 // Where a model would fit. This is arithmetic from the file and the free memory, not a measurement,
 // and the page says so.
 import type { Meta, Model } from "./gguf.ts";
+import type { Options } from "./setup.ts";
 import type { GPU } from "./types.ts";
 
 const MIB = 1 << 20;
@@ -8,6 +9,8 @@ const MIB = 1 << 20;
 const SPARES = [1024, 512, 256], TIGHT = 512;
 /** About as much as the working buffers take on a card, MiB. */
 export const BUFFERS = 320;
+/** The size of the 8-bit cache next to the usual one: q8_0 keeps 32 numbers in 34 bytes. */
+export const SMALL = 34 / 64;
 
 export interface Facts {
   arch: string; title: string; params: number; layers: number; maxContext: number;
@@ -45,20 +48,23 @@ export interface Share { gpu: GPU; free: number; need: number; layers: number }
 export interface Plan { shares: Share[]; onGpu: number; total: number; cpu: number; /** MiB left free on every card. */ spare: number }
 
 /** The fewest cards that hold the whole model, or as many layers as possible on all of them. */
-export function plan(f: Facts, gpus: GPU[], context: number): Plan {
-  const room = (g: GPU) => g.memTotal! - g.memUsed!, by = gpus.filter(g => !g.lost && g.memTotal !== null && g.memUsed !== null).sort((a, b) => room(b) - room(a));
-  for (const spare of SPARES) for (let n = 1; n <= by.length; n++) {
-    const p = spread(f, gpus, context, spare, new Set(by.slice(0, n)));
-    if (p.onGpu === p.total) return p;
+export function plan(f: Facts, gpus: GPU[], o: Options): Plan {
+  const rule = (g: GPU) => o.cards?.[g.id] ?? 0, room = (g: GPU, spare: number) => g.memTotal! - g.memUsed! - Math.max(spare, rule(g)), by = gpus.filter(g => rule(g) >= 0 && !g.lost && g.memTotal !== null && g.memUsed !== null);
+  for (const spare of o.spare ? [o.spare] : SPARES) {
+    by.sort((a, b) => room(b, spare) - room(a, spare));
+    for (let n = o.all ? Math.max(1, by.length) : 1; n <= by.length; n++) {
+      const p = spread(f, gpus, o, spare, new Set(by.slice(0, n)));
+      if (p.onGpu === p.total) return p;
+    }
   }
-  return spread(f, gpus, context, TIGHT, new Set(by));
+  return spread(f, gpus, o, o.spare || TIGHT, new Set(by));
 }
 
 /** Layers in order and evenly filled, the way llama.cpp splits a model. */
-function spread(f: Facts, gpus: GPU[], context: number, spare: number, use: Set<GPU>): Plan {
-  const cards = gpus.filter(g => !g.lost && g.memTotal !== null && g.memUsed !== null).map(g => ({ gpu: g, free: use.has(g) ? Math.max(0, g.memTotal! - g.memUsed! - spare - BUFFERS) : 0 }));
+function spread(f: Facts, gpus: GPU[], o: Options, spare: number, use: Set<GPU>): Plan {
+  const cards = gpus.filter(g => !g.lost && g.memTotal !== null && g.memUsed !== null).map(g => ({ gpu: g, free: use.has(g) ? Math.max(0, g.memTotal! - g.memUsed! - Math.max(spare, o.cards?.[g.id] ?? 0) - BUFFERS) : 0 }));
   // The output counts as one more layer, like in -ngl.
-  const items = [...f.layer.map((w, i) => w + f.cache[i] * context), f.output], total = items.length;
+  const items = [...f.layer.map((w, i) => w + f.cache[i] * o.context * (o.small ? SMALL : 1)), f.output], total = items.length;
   const place = (n: number, fill: number) => {
     const shares: Share[] = cards.map(c => ({ ...c, need: 0, layers: 0 }));
     let c = 0;
@@ -79,7 +85,7 @@ function spread(f: Facts, gpus: GPU[], context: number, spare: number, use: Set<
 }
 
 /** llama-server measures the cards itself and spreads the layers over them. Numbers of our own would switch that off. */
-export function command(path: string, context: number, spare: number) {
+export function command(path: string, o: Options, spare: number) {
   const file = /^[\w./:\\-]+$/.test(path) ? path : `"${path}"`;
-  return `llama-server -m ${file} -c ${context} -np 1 --fit on --fit-target ${spare} -v`;
+  return `llama-server -m ${file} -c ${o.context} -np 1 --fit on --fit-target ${spare}${o.small ? " -ctk q8_0 -ctv q8_0" : ""}${o.draft ? " --spec-type ngram-simple" : ""} -v`;
 }

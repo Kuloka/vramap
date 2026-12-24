@@ -80,6 +80,9 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 			s.rest.see(nil, 0)
 		}
 		st.Asked = s.access.asked()
+		if st.Machine == "" {
+			st.Asleep = s.engine.asleep()
+		}
 		s.store.saw(st)
 		st.Beside = s.readBeside(beside, st.Machine)
 		b, _ := json.Marshal(st)

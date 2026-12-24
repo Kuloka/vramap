@@ -266,7 +266,11 @@ func (e *engine) unblock(why string) {
 	}
 }
 
-var errNoModel, errPaused = errors.New("no model is running, start one in vramap"), errors.New("the model is paused by a rule in vramap")
+var (
+	errNoModel = errors.New("no model is running, start one in vramap")
+	errPaused  = errors.New("the model is paused by a rule in vramap")
+	errTuning  = errors.New("vramap is measuring the model, ask again later")
+)
 
 // wake returns the running model. If it is asleep or still loading, it waits for it.
 func (e *engine) wake(ctx context.Context) (*chatServer, error) {
@@ -277,6 +281,9 @@ func (e *engine) wake(ctx context.Context) (*chatServer, error) {
 		e.waking.Lock()
 		e.mu.Lock()
 		state, blocked, last := e.now, e.blocked, e.last
+		if blocked == "" && state.State == "ready" {
+			e.used = time.Now() // so that it does not fall asleep before the question arrives
+		}
 		e.mu.Unlock()
 		if blocked == "" && state.State == "asleep" && last != nil {
 			e.begin(last)
@@ -284,6 +291,8 @@ func (e *engine) wake(ctx context.Context) (*chatServer, error) {
 		}
 		e.waking.Unlock()
 		switch {
+		case blocked == "tune":
+			return nil, errTuning
 		case blocked != "":
 			return nil, errPaused
 		case state.State == "ready":
@@ -318,6 +327,18 @@ func (e *engine) idle() time.Duration {
 		return 0
 	}
 	return time.Since(e.used)
+}
+
+func (e *engine) asleep() *Asleep {
+	if e == nil {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.now.State != "asleep" {
+		return nil
+	}
+	return &Asleep{e.now.Name, e.now.Why}
 }
 
 func (e *engine) job() (*job, string) {
@@ -664,7 +685,15 @@ func enough(size int64, st State) bool {
 var errMemory, errNoServer, errNoFile = errors.New("memory"), errors.New("no llama-server"), errors.New("no such model")
 
 // prepare makes a job of a model from the list, and refuses what this computer cannot hold.
+// Without an ID it is the model that runs or sleeps now, with other options.
 func (s *server) prepare(id string, o engineOptions, longest int) (*job, error) {
+	if id == "" {
+		j, _ := s.engine.job()
+		if j == nil {
+			return nil, errNoModel
+		}
+		return j.with(o, newLocal(s.smi).Read().GPUs), nil
+	}
 	s.models.mu.Lock()
 	m, ok := s.models.whole[id]
 	s.models.mu.Unlock()
@@ -700,7 +729,7 @@ func (s *server) engines(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		ctx, cancel := context.WithCancel(r.Context())
 		cancel() // starts it and does not wait
-		if _, err := s.engine.wake(ctx); err == errPaused || err == errNoModel {
+		if _, err := s.engine.wake(ctx); err == errPaused || err == errTuning || err == errNoModel {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}

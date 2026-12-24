@@ -4,6 +4,7 @@ import { extras } from "./extras";
 import { feed, isDemo } from "./feed";
 import { cpuName, fmt, type Whole } from "./gpu";
 import type { Item, Items } from "./Menu";
+import { KEEP, sameOptions, setup } from "./setup";
 import { LIMITS, talk, type TalkState } from "./talk";
 import type { Lang, Text } from "./text";
 
@@ -36,6 +37,17 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
     const now = board.hostOf(g), name = (b: string) => { const m = mains.find(m => m.id === b); return m ? cpuName(m.host.cpu) : extras.snapshot().find(e => e.id === b)?.text || L.mainboard; };
     return [...board.boards.map(b => ({ label: name(b), note: b === g.home ? L.realBoard : mains.find(m => m.id === b)?.at ?? "", checked: b === now, run: () => board.link(id, b) })), ...more(id)];
   };
+  // What the model may do with this card at the next start.
+  const ruleFor = (id: string): Item[] => {
+    const g = does.whole?.gpus.find(g => g.id === id), now = setup.snapshot().options.cards?.[id] ?? 0;
+    if (!g || g.at || does.whole!.machine) return [];
+    const one = (keep: number, label: string): Item => ({ label, checked: now === keep, run: () => setup.card(id, keep) });
+    return [{ label: L.ruleFor, icon: "rules", note: now < 0 ? L.ruleOff : now ? fmt(lang, now / 1024) + " " + L.GB : "", sub: [one(0, L.ruleAny), ...KEEP.filter(k => !g.memTotal || k < g.memTotal * .8).map(k => one(k, L.ruleKeep.replace("{n}", fmt(lang, k / 1024)))), one(-1, L.ruleOff)] }];
+  };
+  // Another profile starts the running model anew with it.
+  const own = (t.models ?? []).find(m => m.server === "vramap"), { rules, options } = setup.snapshot();
+  const profiles: Item[] = own && rules.profiles.length ? [{ label: L.profile, icon: "rules", off: !!t.working, note: rules.profiles.find(p => sameOptions(p.options, options))?.name ?? "",
+    sub: rules.profiles.map(p => ({ label: p.name, checked: sameOptions(p.options, options), run: () => { setup.take(p.options); void talk.launch("", own.name, 0, p.options); } })) }] : [];
   const add: Items = [
     { label: L.addBoard, icon: "pcie", sub: more() },
     { label: L.addNote, icon: "note", run: () => extras.add("note", does.x, does.y) },
@@ -49,8 +61,9 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
     case "card": return [
       { label: L.details, icon: "more", run: () => does.details(target.id) },
       ...(does.whole?.gpus.some(g => g.id === target.id) ? [{ label: L.lineTo, icon: "pcie" as const, sub: lineTo(target.id) }] : []),
+      ...ruleFor(target.id),
       ...(target.id.startsWith("cpu ") ? [{ label: L.takeOff, icon: "close" as const, run: () => void feed.beside(target.id.slice(4), false) }] : []),
-      ...(target.id === "model" ? [{ label: L.lookInside, icon: "weights" as const, run: does.models }, ...(isDemo ? [] : [{ label: L.chatTitle, icon: "chat" as const, run: does.chat }, { label: L.log, icon: "log" as const, run: does.log }])] : []),
+      ...(target.id === "model" ? [{ label: L.lookInside, icon: "weights" as const, run: does.models }, ...profiles, ...(isDemo ? [] : [{ label: L.chatTitle, icon: "chat" as const, run: does.chat }, { label: L.log, icon: "log" as const, run: does.log }])] : []),
       ...(ai.length && target.id !== "ram" && !target.id.startsWith("cpu") && !target.id.includes("|") ? [null, ...ai] : []),
     ];
     case "message": {

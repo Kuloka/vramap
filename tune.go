@@ -81,7 +81,7 @@ func (t *tuner) run(e *engine, base *job, gpus []GPU) {
 		defer cancel()
 		defer e.unblock("tune")
 		auto := base.opts
-		auto.All, auto.Draft, auto.Spare = false, false, 0
+		auto.All, auto.Draft = false, false // the reserve, the cache and the rules of the cards are the choice of the user
 		queue := []tuneRow{{Key: "auto", Options: auto}}
 		for i := 0; i < len(queue); i++ {
 			row := queue[i]

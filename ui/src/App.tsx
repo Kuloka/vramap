@@ -11,6 +11,8 @@ import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
 import { Panel } from "./Panel";
+import { Rules } from "./Rules";
+import { setup } from "./setup";
 import { Start } from "./Start";
 import { storage } from "./storage";
 import { talk } from "./talk";
@@ -36,11 +38,11 @@ export function App() {
   const [start, setStart] = useState<number | null>(() => location.hash === "#start" || (!isDemo && !storage.get("welcome")) ? 0 : null);
   const begun = () => { if (!isDemo) storage.set("welcome", "1"); setStart(null); };
   const [dragging, setDragging] = useState(false);
-  const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  const [dialog, setDialog] = useState<"models" | "connect" | "rules" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  useEffect(() => { const stop = feed.start(); void talk.find(); return stop; }, []);
+  useEffect(() => { const stop = feed.start(); void talk.find(); void setup.load(); return stop; }, []);
   useEffect(() => { document.documentElement.lang = LANGS.find(l => l.id === lang)!.code; }, [lang]);
 
   const select = useCallback((id: string) => setSelected(now => now === id ? null : id), []);
@@ -112,6 +114,7 @@ export function App() {
         {!isDemo && <button className="word" id="chatBtn" aria-pressed={chat} aria-label={L.chatTitle} title={L.chatTitle} onClick={() => setChat(!chat)}><Glyph name="chat" /><span>{L.chat}</span></button>}
         <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
         {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span><span className="brief">{L.logShort}</span></button>}
+        {!isDemo && <button className="word" id="rulesBtn" aria-label={L.rules} title={L.rules} onClick={() => setDialog("rules")}><Glyph name="rules" /><span>{L.rules}</span></button>}
         {inApp && <button className="word" id="browserBtn" aria-label={L.inBrowser} title={L.inBrowser} onClick={() => window.open(location.href)}><Glyph name="out" /><span>{L.inBrowser}</span></button>}
         <span id="langs" role="group" aria-label={L.language}>
           <Glyph name="globe" />
@@ -141,6 +144,7 @@ export function App() {
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
+      {dialog === "rules" && <Rules lang={lang} L={L} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
       {full && open && <Panel key={open + lang} id={open} state={full} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
         onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}

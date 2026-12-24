@@ -18,6 +18,10 @@ export interface State {
   host: Host;
   gpus: GPU[];
   model: Model | null;
+  /** Answers that other programs are getting now, left out when there are none. */
+  asked?: number;
+  /** A model that vramap has taken out of memory: nobody asked ("idle"), or this program needs the cards. */
+  asleep?: { name: string; why: string };
   /** More machines on the same board. IDs of their cards start with the address. */
   beside?: State[];
 }

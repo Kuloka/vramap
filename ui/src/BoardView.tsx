@@ -5,9 +5,10 @@ import { Card, Grip, Line } from "./Card";
 import { ExtraCard } from "./Extra";
 import { extras } from "./extras";
 import { isDemo } from "./feed";
-import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short, when, type Shown, type Whole } from "./gpu";
+import { colorOf, cpuName, fmt, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short, when, type Shown, type Whole } from "./gpu";
 import type { Target } from "./menus";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
+import { setup } from "./setup";
 import type { Lang, Text } from "./text";
 
 interface Props {
@@ -73,6 +74,8 @@ type Ready = Props & { state: Whole };
 
 function Lines({ state, lang, L, onSelect, onMenu }: Ready) {
   useSyncExternalStore(board.subscribe, board.allLinks);
+  const cards = useSyncExternalStore(setup.subscribe, setup.snapshot).options.cards ?? {};
+  const rule = (g: Shown) => g.at || state.machine || g.lost || !cards[g.id] ? "" : cards[g.id] < 0 ? L.ruleOff : L.ruleKeep.replace("{n}", fmt(lang, cards[g.id] / 1024));
   const loose = (id: string, x: number, y: number) => onMenu(x, y, { on: "line", id });
   const text = (g: Shown) => {
     const d = placeOf(state, g);
@@ -85,7 +88,7 @@ function Lines({ state, lang, L, onSelect, onMenu }: Ready) {
     <>
       <Line id="ram" tone={state.mains[0].old ? "old" : ""} />
       <Line id="model" tone={state.mains[0].old ? "old" : ""} />
-      {state.gpus.map(g => <Line key={g.id} id={g.id} color={colorOf(state, g)} text={[text(g), board.hostOf(g) !== g.home && L.byHand].filter(Boolean).join(", ")}
+      {state.gpus.map(g => <Line key={g.id} id={g.id} color={colorOf(state, g)} text={[text(g), rule(g), board.hostOf(g) !== g.home && L.byHand].filter(Boolean).join(", ")}
         tone={g.old ? "old" : g.lost ? "lost" : isHot(g) ? "hot" : isNarrow(g) ? "narrow" : ""} />)}
       {state.gpus.map(g => <Grip key={g.id} id={g.id} title={L.lineHint} onSelect={onSelect} onLoose={loose} />)}
     </>
@@ -109,8 +112,8 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
       <Card {...common("ram")} kind="ram" tone={dim} label={L.ram} name={L.ram} sub={was || ramText(state, L, lang)} big={share === null ? "" : Math.round(share * 100) + "%"}>
         <RamPicture share={share ?? 0} />
       </Card>
-      <Card {...common("model")} kind="model" tone={dim} label={L.model} name={m?.name || L.model}
-        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : isDemo ? L.idle : L.noModel}>
+      <Card {...common("model")} kind="model" tone={dim} label={L.model} name={m?.name || state.asleep?.name || L.model}
+        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : state.asleep ? state.asleep.why === "idle" ? L.asleep : L.asleepFor.replace("{p}", state.asleep.why) : isDemo ? L.idle : L.noModel}>
         <ModelPicture state={state} />
       </Card>
       {state.gpus.map(g => (

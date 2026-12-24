@@ -46,7 +46,34 @@ const checks = {
     await p.eval("document.querySelector('.launch button').click()"); for (let i = 0; i < 4; i++) try { await p.until(`${text(".launch")}.includes("Runs, the board shows its layers")`); break; } catch { }
     const h = { "X-Vramap": "1" }, e = await (await fetch(base + "api/engine", { headers: h })).json(); assert.deepEqual([e.state, e.name, e.spare], ["ready", "cut", 2048]);
     assert.ok((await (await fetch(base + "api/chat", { headers: h })).json()).some(m => m.server === "vramap" && m.name === "cut" && m.loaded));
-    await p.click("text:Unload: cut"); await p.until("document.querySelectorAll('.launch button').length===1"); assert.equal((await (await fetch(base + "api/engine", { headers: h })).json()).state, "off");
+    await p.click("text:Unload: cut"); await p.until("document.querySelectorAll('.launch button').length===2"); assert.equal((await (await fetch(base + "api/engine", { headers: h })).json()).state, "off");
+    return p;
+  },
+  async "engine: settings of a start, rule of a card, profiles, access, a program that needs the cards, search"() {
+    const p = await c.page(), h = { "X-Vramap": "1" }, get = async u => (await fetch(base + u, { headers: h })).json(), engine = () => get("api/engine"), menu = id => p.eval(`document.querySelector('[data-id="${id}"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:500,clientY:300}))`);
+    const state = async (want, name) => { for (let i = 0; i < 150; i++) { const e = await engine(); if (e.state === want && (!name || e.name === name)) return e; await sleep(100); } assert.fail("the engine is not " + want + ": " + JSON.stringify(await engine())); };
+    const set = (id, v) => p.eval(`(()=>{const e=document.querySelector('${id}');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'${v}');e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    const pic = n => process.env.SHOTS ? p.shot(path.join(process.env.SHOTS, n + ".png")) : null;
+    // Two cards are played by the page, the model and its state come from the program.
+    await p.s("Page.addScriptToEvaluateOnNewDocument", { source: `const Real=window.EventSource;window.EventSource=class extends Real{set onmessage(f){super.onmessage=m=>{const s=JSON.parse(m.data);s.gpus=["a","b"].map((id,index)=>({id:"GPU-"+id,index,name:"NVIDIA GeForce RTX 3090",temp:50,util:9,fan:9,memUsed:900,memTotal:24576,power:null,powerLimit:null,clock:null,clockMax:null,gen:4,genMax:4,width:16,widthMax:16,throttle:false,lost:false}));f({data:JSON.stringify(s)})}}}` });
+    await p.goto(base); await p.until("document.querySelector('[data-id=GPU-b]')"); await sleep(700);
+    await menu("GPU-b"); await p.click("text:Rule for the model"); await sleep(200); await p.click("text:Do not touch"); await p.until("document.querySelector('#lines').textContent.includes('Do not touch')");
+    await p.click("#modelsBtn"); await p.until("[...document.querySelectorAll('.list button')].some(b=>b.textContent.startsWith('cut'))"); await p.eval("[...document.querySelectorAll('.list button')].find(b=>b.textContent.startsWith('cut')).click()"); await p.until(`${text(".top3")}.includes("Cut")`); await p.eval("document.querySelectorAll('.tabs button')[1].click()"); await p.until("document.querySelector('.launch')");
+    assert.deepEqual(await p.eval("[...document.querySelectorAll('.cardRule')].map(e=>e.value)"), ["0", "-1"]);
+    await set("#cache", "8"); await set("#draft", "1"); await p.until("document.querySelector('.command,dialog code').textContent.includes('-ctk q8_0')"); await p.click("#saveProfile"); await p.until("document.querySelector('#profileName')"); await p.s("Input.insertText", { text: "Game night" }); await p.key("Enter"); await p.until("document.querySelector('#profile').value==='Game night'"); await pic("fit");
+    await p.click(".launch .main"); let e = await state("ready", "cut"); assert.deepEqual([e.options.small, e.options.draft, e.options.cards], [true, true, { "GPU-b": -1 }]);
+    await p.until("!document.querySelector('.launch .main').disabled"); await p.click("text:Find the best"); await p.until("document.querySelectorAll('.tune tbody tr').length===2&&document.querySelector('.tune .best')", "the table of the search"); await pic("tune"); assert.match(await p.eval(text(".tune .best")), /Automatic/); e = await state("ready", "cut"); assert.deepEqual([e.options.small, !!e.options.draft, e.options.cards], [true, false, { "GPU-b": -1 }]);
+    await set("#cache", "16"); await p.until("!document.querySelector('.launch .main').disabled"); await p.click(".launch .main"); for (let i = 0; i < 50 && (await engine()).options?.small; i++) await sleep(50); assert.ok(!(await state("ready", "cut")).options.small);
+    await p.until("!document.querySelector('.launch .main').disabled"); await p.eval("document.querySelector('dialog .title button').click()"); await menu("model"); await p.click("text:Profile"); await sleep(200); await p.click("text:Game night"); await sleep(300); assert.equal((await state("ready", "cut")).options.small, true);
+    // Access: off, then a key opens it, then off again.
+    const v1 = key => fetch(base + "v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + key }, body: "{}" });
+    await p.click("#rulesBtn"); assert.equal((await v1("")).status, 403); await p.click("text:Turn on"); await p.until("document.querySelectorAll('#access .command,#access code').length>=2"); const { key } = await get("api/access"); assert.equal((await v1("x")).status, 401); assert.equal((await (await v1(key)).json()).choices[0].message.content, "hi");
+    // A program from the rules starts: the model leaves, and is back when the rule is gone.
+    const node = path.basename(process.execPath); await p.eval("document.querySelector('#program').focus()"); await p.s("Input.insertText", { text: node }); await p.key("Enter"); await p.until(`${text("#programs")}.includes("Take the model out")`); await pic("rules"); e = await state("asleep"); assert.equal(e.why, node); assert.equal((await v1(key)).status, 503);
+    await p.until(`${text("[data-id=model]")}.includes("Paused while")`); await p.click("#programs .known button"); await state("ready", "cut");
+    await set("#idle", "30"); await p.until("document.querySelector('#idle').value==='30'"); assert.equal((await get("api/setup")).idle, 30); await p.click("text:Turn off"); await p.until("!document.querySelector('#access code')"); assert.equal((await v1(key)).status, 403);
+    await fetch(base + "api/engine", { method: "DELETE", headers: h }); await state("off");
+    await p.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300); assert.ok(await p.eval("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('dialog').scrollWidth<=innerWidth"), "the rules are wider than the phone"); await pic("rules-phone");
     return p;
   },
   async "start screen: three steps, once, the logo brings it back"() {
@@ -258,7 +285,7 @@ const one = async ([name, run]) => {
   } catch (e) { bad++; console.log("FAIL " + name + "\n     " + (e.stack ?? e)); }
 };
 // The connection check switches the program to another machine, so it goes after the others.
-const list = Object.entries(checks), last = list.filter(([n]) => n.startsWith("connection"));
+const list = Object.entries(checks).filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY)), last = list.filter(([n]) => /^(engine|connection)/.test(n));
 await Promise.all(list.filter(x => !last.includes(x)).map(one));
 for (const x of last) await one(x);
 await c.quit(); site.close(); llama.close(); program.kill(); await sleep(200);

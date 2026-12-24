@@ -37,7 +37,7 @@ export function ExtraCard({ extra, lang, L, onMenu }: { extra: Extra; lang: Lang
 function Remote({ id, lang, L, onMenu }: { id: string; lang: Lang; L: Text; onMenu: (x: number, y: number, target: Target) => void }) {
   const t = useSyncExternalStore(talk.subscribe, talk.snapshot), model = t.models?.find(m => idOf(m) === t.chosen);
   const last = t.messages.findLast(m => m.speed && (m.tokens ?? 0) >= 20);
-  const what = t.working ? t.doing === "load" ? L.loading : L.unloading : t.busy ? L.answering : t.queued !== null || t.resting ? L.resting : model?.loaded ? last ? `${L.ready}, ${fmt(lang, last.speed!)} ${L.perSecond}` : L.ready : model ? L.notLoaded : L.chatNone;
+  const what = t.working ? t.doing === "load" ? L.loading : L.unloading : t.busy ? L.answering : t.queued !== null || t.resting ? L.resting : model?.server === "vramap" && !model.loaded ? L.asleep : model?.loaded ? last ? `${L.ready}, ${fmt(lang, last.speed!)} ${L.perSecond}` : L.ready : model ? L.notLoaded : L.chatNone;
   return (
     <Shell id={id} title={L.remote} L={L}>
       <ModelButton L={L} onMenu={onMenu} /><div className="sub" aria-live="polite">{what}</div>

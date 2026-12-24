@@ -69,7 +69,7 @@ export function Chat({ state, lang, L, onClose, onMenu }: { state: State | null;
   );
 }
 
-const wrong = (e: string, L: Text) => e === "down" ? L.chatDown : e === "empty" ? L.chatEmpty : e === "later" ? L.unloadLater : e;
+const wrong = (e: string, L: Text) => e === "down" ? L.chatDown : e === "empty" ? L.chatEmpty : e === "later" ? L.unloadLater : /paused by a rule/.test(e) ? L.paused : /is measuring the model/.test(e) ? L.tuningNow : /^no model is running/.test(e) ? L.notRunning : L.engineWrong[e as keyof Text["engineWrong"]] ?? e;
 
 /** What happens with loading, and what went wrong. */
 export function Work({ L }: { L: Text }) {

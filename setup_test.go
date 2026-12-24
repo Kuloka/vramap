@@ -142,7 +142,16 @@ func TestOtherPrograms(t *testing.T) {
 	if w := hi(); w.Code != 200 || s.engine.state().State != "ready" {
 		t.Error("did not wake up:", w.Code, w.Body)
 	}
+	if w := ask(s, "POST", "/api/engine", `{"context":1024,"small":true}`, true); w.Code != 200 {
+		t.Error("other options for the same model:", w.Code, w.Body)
+	}
+	if st := waitEngine(t, s.engine, "ready"); st.Context != 1024 || st.Name != "a" {
+		t.Errorf("%+v", st)
+	}
 	s.engine.sleep("game.exe")
+	if a := s.engine.asleep(); a == nil || a.Name != "a" || a.Why != "game.exe" {
+		t.Error(a)
+	}
 	s.engine.block("game.exe")
 	if w := hi(); w.Code != http.StatusServiceUnavailable {
 		t.Error("woke up during the game:", w.Code)
@@ -256,7 +265,7 @@ func TestTune(t *testing.T) {
 	waitEngine(t, s.engine, "ready")
 	j, _ := s.engine.job()
 	s.tune.run(s.engine, j, nil)
-	if _, err := s.engine.wake(context.Background()); err != errPaused {
+	if _, err := s.engine.wake(context.Background()); err != errTuning {
 		t.Error("questions of others spoil the numbers:", err)
 	}
 	for i := 0; i < 400 && s.tune.state().State == "running"; i++ {

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type FormEvent } from "react";
 import { Command, Dialog } from "./Dialog";
 import { isDemo } from "./feed";
 import { Glyph } from "./Glyph";
@@ -7,6 +7,7 @@ import { canPreview, fileSource, openAll, type Model, type Source, type Tensor }
 import { command, facts, plan } from "./plan";
 import { TYPES } from "./quant";
 import { Work } from "./Chat";
+import { KEEP, sameOptions, setup, SPARES, type Options } from "./setup";
 import { talk } from "./talk";
 import type { Lang, Text } from "./text";
 import type { State } from "./types";
@@ -123,56 +124,93 @@ function Replace({ name, L }: { name: string; L: Text }) {
 }
 
 /** Starts the model with llama-server. It measures the cards itself, so it does not run out of their memory. */
-function Launch({ id, name, context, full, L }: { id: string; name: string; context: number; /** It needs more than all the memory of this computer. */ full: boolean; L: Text }) {
-  const t = useSyncExternalStore(talk.subscribe, talk.snapshot), e = t.engine, mine = e?.name === name;
-  useEffect(() => { void talk.askEngine(); }, []);
+function Launch({ id, name, longest, options, full, lang, L }: { id: string; name: string; longest: number; options: Options; /** It needs more than all the memory of this computer. */ full: boolean; lang: Lang; L: Text }) {
+  const t = useSyncExternalStore(talk.subscribe, talk.snapshot), { tune, problem } = useSyncExternalStore(setup.subscribe, setup.snapshot), e = t.engine, mine = e?.name === name;
+  useEffect(() => { void talk.askEngine(); void setup.askTune(); const i = setInterval(() => void talk.askEngine(), 2000); return () => clearInterval(i); }, []);
   if (!e) return null;
   if (!e.available) return <p>{L.noEngine}</p>;
+  const tuning = tune?.state === "running", changed = mine && e.state === "ready" && e.options && !sameOptions(e.options, options);
+  const wrong = (p: string) => L.engineWrong[p as keyof Text["engineWrong"]] ?? `${L.engineWrong.other} ${p}`;
+  const busy = <span className="bars" aria-hidden="true"><i /><i /><i /></span>;
   return (
     <>
       <div className="row launch">
-        <button className="main" disabled={full || !!t.working} onClick={() => void talk.launch(id, name, context)}><Glyph name="play" />{mine && e.state === "ready" ? L.restart : L.launch}</button>
-        {(e.state === "ready" || e.state === "starting") && <button onClick={() => void talk.halt()}><Glyph name="eject" />{L.unload}: {e.name}</button>}
-        <span role="status">{mine && e.state === "starting" ? <span className="work"><span className="bars" aria-hidden="true"><i /><i /><i /></span>{e.again ? L.launchAgain : L.launching}</span> : mine && e.state === "ready" ? L.launched : ""}</span>
+        <button className="main" disabled={full || !!t.working || tuning} onClick={() => void talk.launch(id, name, longest, options)}><Glyph name="play" />{mine && e.state === "ready" ? L.restart : L.launch}</button>
+        {tuning ? <button onClick={() => void setup.stopTune()}><Glyph name="stop" />{L.tuneStop}</button> : <button disabled={full || !!t.working} onClick={() => void setup.search(id, longest, options)}><Glyph name="search" />{L.tune}</button>}
+        {!tuning && (e.state === "ready" || e.state === "starting" || e.state === "asleep") && <button onClick={() => void talk.halt()}><Glyph name="eject" />{L.unload}: {e.name}</button>}
+        <span role="status">{tuning ? "" : mine && e.state === "starting" ? <span className="work">{busy}{e.again ? L.launchAgain : L.launching}</span> : changed ? L.changed : mine && e.state === "ready" ? L.launched : mine && e.state === "asleep" ? e.why === "idle" ? L.asleepIdle : L.asleepFor.replace("{p}", e.why ?? "") : ""}</span>
       </div>
-      {mine && e.state === "failed" && <p className="bad">{L.engineWrong[e.problem as keyof Text["engineWrong"]] ?? `${L.engineWrong.other} ${e.problem}`}</p>}
+      {mine && e.state === "failed" && !tuning && <p className="bad">{wrong(e.problem ?? "")}</p>}
+      {problem && <p className="bad">{problem === "down" ? L.engineWrong.down : wrong(problem)}</p>}
+      {tune && tune.state !== "off" && tune.name === name && <>
+        <h3>{L.tuneTitle}</h3>
+        <div className="tune"><table><thead><tr><th>{L.tuneWhat}</th><th>{L.tuneFirst}</th><th>{L.tuneTalk}</th><th>{L.tuneCode}</th><th>{L.tuneCards}</th><th>{L.onCpu}</th><th /></tr></thead><tbody>
+          {tune.rows.map((r, i) => (
+            <tr key={r.key} className={i === tune.best ? "best" : ""}><td>{L.tuneKeys[r.key]}{i === tune.best && <Glyph name="ok" />}</td>
+              {r.state === "done" ? <><td>{fmt(lang, r.first / 1000, 2)} {L.sec}</td><td>{fmt(lang, r.talk)} <small>{fmt(lang, r.low)} … {fmt(lang, r.high)}</small></td><td>{fmt(lang, r.code)}</td><td>{r.cards}</td><td>{gb(lang, r.outside)} {L.GB}</td>
+                <td><button disabled={tuning || sameOptions(r.options, options)} onClick={() => setup.take(r.options)}>{L.tuneTake}</button></td></>
+                : <td colSpan={6}>{r.state === "starting" || r.state === "measuring" ? tuning ? <span className="work">{busy}{r.state === "starting" ? L.launching : L.tuneMeasure}</span> : "" : wrong(r.state)}</td>}
+            </tr>))}
+        </tbody></table></div>
+        <p role="status">{tuning ? L.tuneWait.replace("{n}", String(tune.left ?? 1)) : tune.state === "done" ? tune.best ? L.tuneBest : L.tuneSame : tune.state === "stopped" ? L.tuneStopped : L.tuneFailed}</p>
+      </>}
       <p>{L.launchNote}</p>
     </>
   );
 }
 
 function Fit({ f, model, id, name, ollama, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; id?: string; name: string; ollama: boolean; state: State | null; lang: Lang; L: Text }) {
-  const { engine } = useSyncExternalStore(talk.subscribe, talk.snapshot);
-  const [context, setContext] = useState(Math.min(8192, f.maxContext || 8192)), [without, setWithout] = useState(true);
+  const { engine } = useSyncExternalStore(talk.subscribe, talk.snapshot), { options: chosen, rules } = useSyncExternalStore(setup.subscribe, setup.snapshot);
+  const [without, setWithout] = useState(true), [naming, setNaming] = useState<string | null>(null);
+  useEffect(() => { void setup.load(); }, []);
   if (f.parts > 1) return <section><p>{L.fitSplit}</p></section>;
   if (!f.layers || !state) return null;
+  const options = { ...chosen, context: Math.min(chosen.context, f.maxContext || chosen.context) }, { context } = options, mine = !state.machine;
   // What is loaded now makes room for this model. For Ollama the card is known only when there is one, see ollama.go.
   const held = !isDemo && state.model && (state.model.source === "ollama" || engine?.state === "ready" && engine.name === state.model.name) ? state.model.devices.filter(d => d.gpu >= 0) : [];
   const gpus = held.length && without ? state.gpus.map(g => ({ ...g, memUsed: g.memUsed === null ? null : Math.max(0, g.memUsed - held.filter(d => d.gpu === g.index).reduce((a, d) => a + d.weights + d.kv, 0)) })) : state.gpus;
-  const p = plan(f, gpus, context), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
+  const p = plan(f, gpus, options), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
   const ram = state.host.ramTotal !== null && state.host.ramUsed !== null ? state.host.ramTotal - state.host.ramUsed - 2048 : Infinity;
   // A start takes the loaded model out first. While its memory is not counted as free here, only vramap can refuse.
   const counted = held.length > 0 && without, loaded = !!state.model && state.model.source === "ollama" || engine?.state === "ready", full = p.cpu > ram && (counted || !loaded);
+  const profile = rules.profiles.find(x => sameOptions(x.options, chosen))?.name ?? "", used = p.shares.filter(s => s.layers > 0).length;
+  const G = (m: number) => `${fmt(lang, m / 1024, m % 1024 ? m % 512 ? 2 : 1 : 0)} ${L.GB}`;
+  const keepName = (e: FormEvent) => { e.preventDefault(); const n = naming?.trim(); if (n) { void setup.keep(n); setNaming(null); } };
   return (
     <section>
+      {!isDemo && mine && <div className="row profiles">
+        <label>{L.profile}<select id="profile" value={profile} onChange={e => { const x = rules.profiles.find(x => x.name === e.target.value); setup.take(x?.options ?? { context: 8192 }); }}>
+          <option value="">{sameOptions(chosen, { context: 8192 }) ? L.auto : profile ? L.auto : L.unsaved}</option>{rules.profiles.map(x => <option key={x.name} value={x.name}>{x.name}</option>)}</select></label>
+        {naming === null ? <>
+          <button id="saveProfile" onClick={() => setNaming(profile)}><Glyph name="plus" />{L.saveProfile}</button>
+          {profile ? <button onClick={() => void setup.drop(profile)}><Glyph name="close" />{L.dropProfile}</button> : !sameOptions(chosen, { context: 8192 }) && <button onClick={() => setup.take({ context: 8192 })}><Glyph name="again" />{L.auto}</button>}
+        </> : <form className="row" onSubmit={keepName}><input type="text" id="profileName" autoFocus value={naming} maxLength={40} placeholder={L.profileName} aria-label={L.profileName} onChange={e => setNaming(e.target.value)} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setNaming(null); } }} /><button className="main" type="submit" disabled={!naming.trim()}>{L.save}</button><button type="button" onClick={() => setNaming(null)}>{L.cancel}</button></form>}
+      </div>}
       {/* The choices stay in their places, only the text under them changes its length. */}
-      <div className="ask">
-        <label>{L.context}<select aria-label={L.context} value={context} onChange={e => setContext(+e.target.value)}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{fmt(lang, n)}</option>)}</select></label>
-        {held.length > 0 && <label className="tick"><input type="checkbox" checked={without} onChange={e => setWithout(e.target.checked)} /><span>{L.without} {state.model!.name}</span></label>}
+      <div className="ask knobs">
+        <label>{L.context}<select id="context" value={context} onChange={e => setup.options({ context: +e.target.value })}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{fmt(lang, n)}</option>)}</select></label>
+        <label title={L.smallNote}>{L.cache}<select id="cache" value={options.small ? "8" : "16"} onChange={e => setup.options({ small: e.target.value === "8" })}><option value="16">{L.cache16}</option><option value="8">{L.cache8}</option></select></label>
+        <label>{L.reserve}<select id="reserve" value={options.spare ?? 0} onChange={e => setup.options({ spare: +e.target.value })}><option value={0}>{L.itself}</option>{SPARES.map(m => <option key={m} value={m}>{G(m)}</option>)}</select></label>
+        {state.gpus.length > 1 && <label>{L.cardsUse}<select id="cardsUse" value={options.all ? "all" : "few"} onChange={e => setup.options({ all: e.target.value === "all" })}><option value="few">{L.cardsFew}</option><option value="all">{L.cardsAll}</option></select></label>}
+        {(isDemo || engine?.drafts) && <label title={L.draftNote}>{L.draft}<select id="draft" value={options.draft ? "1" : ""} onChange={e => setup.options({ draft: !!e.target.value })}><option value="">{L.off}</option><option value="1">{L.on}</option></select></label>}
       </div>
-      <p className="plain verdict"><Glyph name={p.onGpu === p.total ? "ok" : "warn"} /><span>{full ? L.fitFull : p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span></p>
-      <div className="fit">
+      {held.length > 0 && <div className="ask"><label className="tick"><input type="checkbox" checked={without} onChange={e => setWithout(e.target.checked)} /><span>{L.without} {state.model!.name}</span></label></div>}
+      <p className="plain verdict"><Glyph name={p.onGpu === p.total ? "ok" : "warn"} /><span>{full ? L.fitFull : p.onGpu === p.total ? state.gpus.length > 1 ? `${L.fitAll}, ${L.cards(used)}` : L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span></p>
+      <div className={mine ? "fit ruled" : "fit"}>
         {p.shares.map(s => [
           <span key={s.gpu.id}>GPU {s.gpu.index} {short(s.gpu.name)}</span>,
           <div key={s.gpu.id + "m"} className="meter"><i style={{ width: `${s.gpu.memUsed! / s.gpu.memTotal! * 100}%`, background: "#55585d" }} /><i style={{ width: `${s.need / s.gpu.memTotal! * 100}%`, background: colorOf(state, s.gpu) }} /></div>,
           <span key={s.gpu.id + "n"} className="num">{L.busy} {gb(lang, s.gpu.memUsed!)}, {L.model2} {gb(lang, s.need)} {L.of} {fmt(lang, s.gpu.memTotal! / 1024)} {L.GB}</span>,
+          mine && <select key={s.gpu.id + "r"} className="cardRule" aria-label={`${L.ruleFor}: GPU ${s.gpu.index}`} value={options.cards?.[s.gpu.id] ?? 0} onChange={e => setup.card(s.gpu.id, +e.target.value)}>
+            <option value={0}>{L.ruleAny}</option>{KEEP.filter(k => k < s.gpu.memTotal! * .8 || k === options.cards?.[s.gpu.id]).map(k => <option key={k} value={k}>{L.ruleKeep.replace("{n}", fmt(lang, k / 1024))}</option>)}<option value={-1}>{L.ruleOff}</option></select>,
         ])}
-        <span>{L.onCpu}</span><div /><span className="num">{gb(lang, p.cpu)} {L.GB}</span>
+        <span>{L.onCpu}</span><div /><span className="num">{gb(lang, p.cpu)} {L.GB}</span>{mine && <div />}
       </div>
       <p>{isDemo && L.fitDemo + " "}{L.fitNote}{ollama && " " + L.ollamaCtx}</p>
-      {id && !isDemo && !state.machine && <Launch id={id} name={name} context={context} full={full} L={L} />}
+      {options.small && <p>{L.smallNote}</p>}{options.draft && <p>{L.draftNote}</p>}
+      {id && !isDemo && mine && <Launch id={id} name={name} longest={f.maxContext} options={options} full={full} lang={lang} L={L} />}
       <h3>{L.command}</h3>
-      <Command text={command(model.source.path ?? model.source.name + ".gguf", context, p.spare)} L={L} />
+      <Command text={command(model.source.path ?? model.source.name + ".gguf", options, p.spare)} L={L} />
     </section>
   );
 }

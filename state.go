@@ -13,7 +13,14 @@ type State struct {
 	GPUs    []GPU   `json:"gpus"`
 	Model   *Model  `json:"model"`
 	Asked   int     `json:"asked,omitempty"`  // answers that other programs are getting now, see access.go
+	Asleep  *Asleep `json:"asleep,omitempty"` // a model that vramap has taken out of memory and can bring back
 	Beside  []State `json:"beside,omitempty"` // more machines on the same board, card IDs start with their address
+}
+
+// Asleep is a paused model. Why is "idle" or the name of the program it makes room for.
+type Asleep struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
 }
 
 type Host struct {

@@ -3,11 +3,12 @@
 import { board } from "./board";
 import { feed, isDemo } from "./feed";
 import { has } from "./gpu";
+import type { Options } from "./setup";
 import { storage } from "./storage";
 
 export interface ChatModel { server: string; name: string; bytes?: number; loaded?: boolean }
 /** engineState in engine.go. */
-export interface Engine { available: boolean; state: "off" | "starting" | "ready" | "failed"; name?: string; context?: number; spare?: number; again?: boolean; problem?: string }
+export interface Engine { available: boolean; state: "off" | "starting" | "ready" | "failed" | "asleep"; name?: string; context?: number; spare?: number; again?: boolean; problem?: string; /** Asleep because of "idle" or a program. */ why?: string; drafts?: boolean; options?: Options }
 export interface Message { role: "user" | "assistant"; content: string; thought?: string; model?: string; first?: number; speed?: number; tokens?: number; stopped?: boolean; /** Stopped by the cooldown at this temperature. */ hot?: number; /** "down", "empty" or the words of the server. */ error?: string }
 interface Chunk { choices?: { delta?: { content?: string | null; reasoning?: string; reasoning_content?: string } }[]; usage?: { completion_tokens?: number } | null; timings?: { predicted_per_second?: number }; error?: { message?: string } | string }
 
@@ -51,7 +52,7 @@ class Talk {
   live: Message | null = null;
   onWord: (() => void) | null = null;
 
-  constructor() { if (!isDemo) feed.subscribe(() => this.cool()); }
+  constructor() { if (!isDemo) feed.subscribe(() => { this.cool(); const s = feed.snapshot().state; if (s?.asked && !s.machine) board.word(); }); }
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
   snapshot = () => this.now;
   private set(s: Partial<TalkState>) { this.now = { ...this.now, ...s }; for (const f of this.listeners) f(); }
@@ -100,25 +101,31 @@ class Talk {
   }
   async askEngine() { if (!isDemo) await this.callEngine(); }
   /** Starts a model file over all cards. Models in Ollama make room first. */
-  async launch(id: string, name: string, context: number) {
+  /** id is empty for the model that runs or sleeps now. */
+  async launch(id: string, name: string, longest: number, o: Options) {
     if (this.now.working) return;
     this.stop(); this.set({ problem: "", working: name, doing: "load" });
     await this.find();
     for (const old of this.now.models?.filter(x => x.loaded && x.server === "ollama") ?? []) await this.order(old, "unload");
     this.set({ working: name, doing: "load" });
-    const no = await this.callEngine("POST", JSON.stringify({ id, context }));
+    const no = await this.callEngine("POST", JSON.stringify({ ...o, id, longest }));
     if (no) this.set({ engine: { available: true, state: "failed", name, problem: no } });
-    while (this.now.engine?.state === "starting") { await new Promise(r => setTimeout(r, 500)); if (await this.callEngine()) break; }
+    await this.settled();
     if (this.now.engine?.state === "ready") this.set({ chosen: "vramap " + name });
     await this.find();
     this.set({ working: "" });
   }
+  private async settled() { while (this.now.engine?.state === "starting") { await new Promise(r => setTimeout(r, 500)); if (await this.callEngine()) break; } }
   /** Stops the model started by vramap, also in the middle of the start. */
   async halt() { this.stop(); await this.callEngine("DELETE"); await this.find(); }
 
   private async order(m: ChatModel, doing: "load" | "unload") {
     this.set({ working: m.name, doing });
-    if (m.server === "vramap") { const no = await this.callEngine("DELETE"); await this.find(); return no; }
+    if (m.server === "vramap") {
+      const no = await this.callEngine(doing === "load" ? "PUT" : "DELETE"); // one that is asleep wakes up
+      await this.settled(); await this.find();
+      return no || (doing === "load" && this.now.engine?.state === "failed" ? this.now.engine.problem ?? "" : "");
+    }
     try {
       const r = await fetch("api/model", { method: "POST", headers: HEAD, body: JSON.stringify({ model: m.name, action: doing }) });
       if (!r.ok) return r.status === 502 ? "down" : (await r.text()).trim();
@@ -141,6 +148,7 @@ class Talk {
   async swap(m: ChatModel) {
     if (this.now.working) return;
     this.stop(); this.choose(idOf(m)); this.set({ problem: "" });
+    if (m.server === "vramap" && !m.loaded) return this.put(m, "load");
     if (m.server !== "ollama") return;
     if (this.now.models?.some(x => x.server === "vramap")) await this.halt();
     this.choose(idOf(m));
