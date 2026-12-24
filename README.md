@@ -173,7 +173,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 
 - Numbers come from `nvidia-smi`, once a second.
 - Light on the lines follows card load, and a bright spark stands for words of an answer in the test chat. It is not measured PCIe traffic.
-- On the globe a slice is as large as the share of the weights on that card. Single dots stand for nothing. The fans turn as fast as the readings say, but every card is drawn with two.
+- On the globe a slice is as large as the share of the weights on that card. Single dots stand for nothing.
 - A card with no fan sensor, such as most laptop cards, turns its fans with its load.
 - Every GPU is drawn with two fans, whatever it really has.
 - CPU temperature is shown on Linux only.
