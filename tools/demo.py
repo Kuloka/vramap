@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs web/ into one file with the simulation: docs/index.html, ready for GitHub Pages.
+"""Packs web/ into one file with the simulation: docs/demo/index.html. The landing page docs/index.html shows it.
 
 Run "npm run build" in ui/ first, build.sh does both."""
 import base64, pathlib, re
@@ -23,5 +23,7 @@ put(r'<link rel="stylesheet"[^>]*>', "<style>\n" + css + "</style>")
 put(r'<script type="module"[^>]*></script>',
     "<script>window.GPUBOARD_DEMO = true;</script>\n<script type=\"module\">\n" + js + "</script>")
 assert css.count("url(data:") == 2 and "./app.js" not in page and "./index.css" not in page
-(root / "docs").mkdir(exist_ok=True)
-(root / "docs" / "index.html").write_text(page, "utf-8", newline="\n")
+(root / "docs" / "demo").mkdir(parents=True, exist_ok=True)
+(root / "docs" / "demo" / "index.html").write_text(page, "utf-8", newline="\n")
+for f in ("golos-latin.woff2", "golos-cyrillic.woff2", "FONT-LICENSE.txt"):
+    (root / "docs" / f).write_bytes((web / f).read_bytes())
