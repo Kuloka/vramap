@@ -78,8 +78,8 @@ vramap uses the `llama-server` from your PATH, the one inside Ollama, or `-llama
 All of this is in Models, Will it fit, and nothing has to be touched for a normal start.
 
 - **A rule for every card:** may take all, leave 1 to 16 GB, do not touch. Also with the right mouse button on a card, its line then shows the rule.
-- **Settings of the start:** context, the reserve on every card, as few cards as possible or all of them, and the memory of the conversation in 16 or 8 bits. 8 bits take about half the space, answers can become slightly worse.
-- **Guess ahead:** the model takes guesses from the text that is already there. It needs no second model. It helps when text repeats, such as changing code, and may give nothing in a conversation.
+- **Settings of the start:** context, the reserve on every card, as few cards as possible or all of them, and the memory of the conversation in 16 or 8 bits. 8 bits take about half the space, answers can become slightly worse and slower.
+- **Guess ahead:** the model takes guesses from the text that is already there. It needs no second model. It helps when text repeats, such as changing code, but can slow down a conversation.
 - **Profiles:** save a set under a name and switch to it here or with the right button on the model card.
 - **Find the best settings:** vramap starts the model with several sets, asks each the same eight questions and shows the first word, the speed and the spread. Another set wins only if it is faster beyond the spread. With a large model it takes minutes. Close games before that, they spoil the numbers.
 
@@ -161,7 +161,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 
 - On a real computer with Windows 11 and one RTX 4090, with models from Ollama, and in WSL.
 - The test chat was used with Ollama and with a model started by vramap.
-- The rules of cards, the 8-bit memory, the access, the rule for a program and the search for the best settings were used with the real engine and a small model on the RTX 4090, the rules of cards on eight virtual ones. With a small model, guessing ahead made changing a piece of repetitive code twice as fast and a conversation no faster.
+- The rules of cards, the 8-bit memory, the access, the rule for a program and the search for the best settings were used with the real engine and a small model on the RTX 4090, the rules of cards on eight virtual ones. The search was also run with a 17 GB model (qwen3-coder 30B) on one card: 225 tokens/s in a conversation with the automatic settings, 204 with the 8-bit memory, 192 with guessing ahead. Guessing ahead made changing repetitive code faster, 293 instead of 216.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
 - The Windows app was installed, updated while running, started and removed on Windows 11. Every release is installed and started on Windows and Ubuntu by GitHub before it is published, but there is no graphics card on those machines.

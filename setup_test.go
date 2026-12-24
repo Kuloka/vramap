@@ -279,6 +279,15 @@ func TestTune(t *testing.T) {
 	if j, _ := s.engine.job(); !j.opts.Draft {
 		t.Error("the winner does not run")
 	}
+	small := *j
+	small.opts.Small, small.opts.Draft = true, false
+	s.tune.run(s.engine, &small, nil)
+	for i := 0; i < 2000 && s.tune.state().State == "running"; i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if j, _ := s.engine.job(); s.tune.state().Best != 0 || j.opts.Draft {
+		t.Error("done, but the last one tried still runs instead of the winner")
+	}
 	s.tune.run(s.engine, j, nil)
 	s.tune.stop()
 	if r := s.tune.state(); r.State != "stopped" || s.engine.state().State != "off" {

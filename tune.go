@@ -113,8 +113,8 @@ func (t *tuner) run(e *engine, base *job, gpus []GPU) {
 		}
 		at := best(t.state().Rows)
 		last := base.with(t.state().Rows[at].Options, gpus)
-		t.set(func(s *tuneState) { s.State, s.Best, s.Left = "done", at, 0 })
 		e.start(last) // the winner stays in memory
+		t.set(func(s *tuneState) { s.State, s.Best, s.Left = "done", at, 0 })
 	}()
 }
 
