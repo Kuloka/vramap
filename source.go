@@ -36,6 +36,8 @@ func (l *local) Read() State {
 // The address goes into a command line, so it cannot start with a dash or hold anything unusual.
 var reAddress = regexp.MustCompile(`^((?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9][A-Za-z0-9_.-]*)(?::(\d{1,5}))?$`)
 
+var errBadAddress = errors.New("the address must look like user@host or user@host:22")
+
 // remote reads a Linux machine over the user's own ssh. Nothing is installed there: the script
 // goes through standard input and stops together with the connection.
 type remote struct {
@@ -83,14 +85,18 @@ func script() string {
 	return strings.NewReplacer("HEAT", strings.Join(heat, " "), "BASE", strings.Join(baseFields, ",")).Replace(remoteScript)
 }
 
-func newRemote(ssh, address string) (*remote, error) {
+// newRemote starts with the last reading of the machine, if it was seen before.
+func newRemote(ssh, address string, last *computer) (*remote, error) {
 	m := reAddress.FindStringSubmatch(address)
 	if m == nil {
-		return nil, errors.New("the address must look like user@host or user@host:22")
+		return nil, errBadAddress
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &remote{address: address, cancel: cancel, nv: NewNvidia(""), cpu: "CPU"}
 	r.st = State{Machine: address, Error: "connecting", GPUs: []GPU{}, Host: Host{CPU: "CPU"}}
+	if last != nil && last.Last.GPUs != nil {
+		r.st.GPUs, r.st.Host, r.seen = last.Last.GPUs, last.Last.Host, time.UnixMilli(last.Seen)
+	}
 	// BatchMode: ssh must never wait for a password nobody can type.
 	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"}
 	if m[2] != "" {
@@ -117,6 +123,10 @@ func (r *remote) Read() State {
 	st := r.st
 	if st.Error == "" && time.Since(r.seen) > 12*time.Second {
 		st.Error, st.Detail = "ssh-failed", "no data for 12 seconds"
+	}
+	// Without a connection these are old numbers, and the page must say so.
+	if (st.Error == "ssh-failed" || st.Error == "connecting") && !r.seen.IsZero() {
+		st.Seen = r.seen.UnixMilli()
 	}
 	return st
 }

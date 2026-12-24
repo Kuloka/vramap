@@ -6,7 +6,7 @@ import { Connect } from "./Connect";
 import { SCENES } from "./demo";
 import { feed, isDemo } from "./feed";
 import { Glyph, Logo } from "./Glyph";
-import { problems } from "./gpu";
+import { oldSince, problems, when } from "./gpu";
 import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
@@ -64,11 +64,12 @@ export function App() {
 
   // The problem in the header leads to its card, or to the help about connecting cards.
   let status: string, bad = false, hot = false, go: (() => void) | null = null, more = 0;
-  if (!online) [status, bad] = [L.offline, true];
+  const old = oldSince(state, online), was = old ? ". " + L.wasFrom.replace("{t}", when(lang, old)) : "";
+  if (!online) [status, bad] = [L.offline + was, true];
   else if (!state) status = L.waiting;
   else if (note) status = L[note];
-  else if (state.error === "connecting") status = L.connecting;
-  else if (state.error === "ssh-failed") [status, bad, go] = [L.sshFailed, true, () => setDialog("connect")];
+  else if (state.error === "connecting") status = L.connecting + was;
+  else if (state.error === "ssh-failed") [status, bad, go] = [L.sshFailed + was, true, () => setDialog("connect")];
   else if (!state.gpus.length) [status, bad, go] = [state.error === "nvidia-smi-failed" ? L.smiBad : state.error ? L.noSmi : L.none, true, () => setDialog("connect")];
   else { const all = problems(state, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else status = L.allOk; }
   useEffect(() => { document.title = bad ? status + ", vramap" : "vramap"; }, [bad, status]);
@@ -130,8 +131,8 @@ export function App() {
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
-      {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
-      {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
+      {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
+      {state && open && <Panel key={open + lang} id={open} state={state} history={history} old={old} lang={lang} L={L} onClose={() => setSelected(null)}
         onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
       {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
     </div>

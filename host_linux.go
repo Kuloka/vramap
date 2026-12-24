@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +10,21 @@ import (
 
 func hideWindow(*exec.Cmd) {}
 
-func openBrowser(url string) { _ = exec.Command("xdg-open", url).Start() }
+func openBrowser(url string) {
+	if err := exec.Command("xdg-open", url).Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "open", url, "in a browser:", err)
+	}
+}
+
+// Chromium from a snap, the usual one on Ubuntu, may not write to hidden folders. This one is its own.
+func profileDir(browser, dir string) string {
+	real, _ := filepath.EvalSymlinks(browser)
+	_, err := os.Stat("/snap/bin/chromium")
+	if home, e := os.UserHomeDir(); e == nil && (strings.HasPrefix(browser, "/snap/") || filepath.Base(real) == "snap" || err == nil && filepath.Base(browser) == "chromium-browser") {
+		return filepath.Join(home, "snap", "chromium", "common", "vramap")
+	}
+	return dir
+}
 
 func browsers() (found []string) {
 	for _, n := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"} {

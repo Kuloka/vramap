@@ -51,6 +51,8 @@ export class Board {
   private tall = false;
   private listeners = new Set<() => void>();
   private online = true;
+  /** The machine on the board, "" is this computer. */
+  machine = "";
   private moved: Record<string, Point> = {};
   /** Set once the user moves something: from then on the board does not fit itself to the window. */
   private touched = false;
@@ -65,7 +67,8 @@ export class Board {
   // For the button that puts moved cards back.
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
   isMoved = () => this.shown.some(n => !this.extras.includes(n.id) && this.placeKey(n.id) in this.moved);
-  private placeKey(id: string) { return this.tall ? "tall " + id : id; }
+  // Every machine has its own places. This computer has no prefix, "|" cannot be in an address.
+  private placeKey(id: string, tall = this.tall) { return (this.machine && this.machine + "|") + (tall ? "tall " : "") + id; }
   private saveMoved() { if (!isDemo) storage.set("places", JSON.stringify(this.moved)); for (const f of this.listeners) f(); }
 
   worldRef = (e: HTMLElement | null) => { this.world = e; };
@@ -79,10 +82,10 @@ export class Board {
   }
 
   /** Takes new readings. Cards are laid out again only when the set of cards changes. */
-  sync(gpus: GPU[], online: boolean) {
-    this.gpus = gpus; this.online = online;
+  sync(gpus: GPU[], online: boolean, machine: string) {
+    this.gpus = gpus; this.online = online; this.machine = machine;
     for (const g of gpus) this.node(g.id).gpu = g;
-    const shape = JSON.stringify(gpus.map(g => [g.id, g.lost ? 0 : has(g.fan)]));
+    const shape = machine + JSON.stringify(gpus.map(g => [g.id, g.lost ? 0 : has(g.fan)]));
     if (shape !== this.shape) { this.shape = shape; this.arrange(); }
   }
 
@@ -103,7 +106,8 @@ export class Board {
     this.moved[this.placeKey(id)] = [Math.round(best[0]), Math.round(best[1])];
     this.saveMoved();
   }
-  forget(id: string) { delete this.moved[id]; delete this.moved["tall " + id]; this.saveMoved(); }
+  forget(id: string) { delete this.moved[this.placeKey(id, false)]; delete this.moved[this.placeKey(id, true)]; this.saveMoved(); }
+  forgetMachine(m: string) { for (const k of Object.keys(this.moved)) if (k.startsWith(m + "|")) delete this.moved[k]; this.saveMoved(); }
 
   private arrange() {
     this.tall = innerWidth <= 700 && innerHeight > innerWidth;

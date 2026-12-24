@@ -12,14 +12,15 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
+	"os/signal"
 	"sync"
+	"syscall"
 	"time"
 )
 
 var (
 	version = "dev"
-	mode    = "" // "app" in the build that opens its own window
+	mode    = "" // "app" in the build that opens its own window, "setup" in the one that installs itself first
 )
 
 //go:embed web
@@ -35,6 +36,7 @@ type server struct {
 	smi      string
 	ssh      string // path of the ssh program
 	models   *library
+	store    *store
 	chats    []chatServer
 }
 
@@ -66,6 +68,7 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 		} else if st.Machine == "" {
 			st.Model = ol.Read(st.GPUs)
 		}
+		s.store.saw(st)
 		b, _ := json.Marshal(st)
 		s.publish(b)
 		if d := every - time.Since(start); d > 0 {
@@ -158,31 +161,15 @@ func (s *server) private(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// setMachine switches the board to another machine over SSH, or back with an empty address.
-func (s *server) setMachine(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "use POST", http.StatusMethodNotAllowed)
-		return
-	}
-	b, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
-	src, err := s.open(strings.TrimSpace(string(b)))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	s.mu.Lock()
-	old := s.src
-	s.src, s.uploaded = src, nil
-	s.mu.Unlock()
-	old.Close()
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (s *server) open(address string) (source, error) {
+	if address != "" && !reAddress.MatchString(address) {
+		return nil, errBadAddress
+	}
+	last := s.store.choose(address)
 	if address == "" {
 		return newLocal(s.smi), nil
 	}
-	return newRemote(s.ssh, address)
+	return newRemote(s.ssh, address, last)
 }
 
 func (s *server) handler() http.Handler {
@@ -192,12 +179,26 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/events", s.events)
 	mux.HandleFunc("/api/log", s.uploadLog)
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vramap ", version) })
-	mux.HandleFunc("/api/machine", s.private(s.setMachine))
+	mux.HandleFunc("/api/machine", s.private(s.machine))
+	mux.HandleFunc("/api/settings", s.private(s.settings))
 	mux.HandleFunc("/api/chat", s.private(s.chat))
 	mux.HandleFunc("/api/model", s.private(s.setModel))
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)
+}
+
+// untilClosed waits until no tab shows the board for a minute. There is no window to close, so the program
+// started from a menu would stay forever.
+func (s *server) untilClosed() {
+	for empty := 0; empty < 60; empty++ {
+		time.Sleep(time.Second)
+		s.mu.Lock()
+		if len(s.subs) > 0 {
+			empty = 0
+		}
+		s.mu.Unlock()
+	}
 }
 
 func main() {
@@ -208,7 +209,7 @@ func main() {
 	every := flag.Duration("interval", time.Second, "how often to read the cards")
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	sshTo := flag.String("ssh", "", "show another Linux machine, user@host or user@host:port, with your SSH key")
-	app := flag.Bool("app", mode == "app", "open in its own window and stop when it is closed")
+	app := flag.Bool("app", mode != "", "open in its own window and stop when it is closed")
 	llama := flag.Int("llama-port", 8080, "port of llama-server on this computer, for the test chat")
 	lib := &library{ollama: ollamaDir()}
 	flag.Func("models", "one more folder with .gguf models, can be repeated", func(d string) error {
@@ -218,10 +219,27 @@ func main() {
 		lib.extra = append(lib.extra, d)
 		return nil
 	})
+	doInstall := flag.Bool("install", false, "put vramap into the Start menu or the applications menu, for this user")
+	doUninstall := flag.Bool("uninstall", false, "undo -install, the settings stay")
 	ver := flag.Bool("version", false, "print the version")
 	flag.Parse()
 	if *ver {
 		fmt.Println("vramap", version)
+		return
+	}
+	setup := mode == "setup" && flag.NFlag() == 0 && !isInstalled()
+	if *doInstall || *doUninstall || setup {
+		do := install
+		if *doUninstall {
+			do = uninstall
+		}
+		if err := do(); err != nil {
+			complain(err)
+			os.Exit(1)
+		}
+		if setup {
+			startInstalled()
+		}
 		return
 	}
 	if *every < 250*time.Millisecond {
@@ -230,7 +248,9 @@ func main() {
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil && *app {
 		if isRunning(*addr) { // a second window of the program that is already open
-			showWindow("http://" + *addr + "/")
+			if u := "http://" + *addr + "/"; !showWindow(u) {
+				openBrowser(u)
+			}
 			return
 		}
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
@@ -239,8 +259,14 @@ func main() {
 		log.Fatalf("cannot listen on %s: %v (try -addr 127.0.0.1:7071)", *addr, err)
 	}
 	ta := ln.Addr().(*net.TCPAddr)
-	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib,
+	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib, store: openStore(),
 		chats: []chatServer{{"ollama", "http://127.0.0.1:11434"}, {fmt.Sprintf("127.0.0.1:%d", *llama), fmt.Sprintf("http://127.0.0.1:%d", *llama)}}}
+	if *demo {
+		s.store = nil
+	}
+	if *sshTo == "" { // the machine that was on the board last time
+		*sshTo = s.store.current()
+	}
 	if s.src, err = s.open(*sshTo); err != nil {
 		log.Fatal(err)
 	}
@@ -257,13 +283,17 @@ func main() {
 		fmt.Println("warning: anyone on this network can open the board, there is no password")
 	}
 	go s.collect(*every, &LogFile{path: *logPath}, &Ollama{url: "http://127.0.0.1:11434"})
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() { <-stop; s.store.flush(); os.Exit(0) }()
 	if *app {
 		go func() { log.Fatal(http.Serve(ln, s.handler())) }()
-		if showWindow(url) {
-			return
+		if !showWindow(url) {
+			openBrowser(url) // no Edge or Chrome here: an ordinary tab
+			s.untilClosed()
 		}
-		openBrowser(url) // no Edge or Chrome here: an ordinary tab, and the program keeps running
-		select {}
+		s.store.flush()
+		return
 	}
 	if !*noOpen {
 		openBrowser(url)

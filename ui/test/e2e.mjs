@@ -27,7 +27,7 @@ const llama = http.createServer(async (q, r) => {
   for (let i = 0; said === "long" && i < 200 && !gone; i++) { word({ content: " more" }); await sleep(50); }
   put({ choices: [], usage: { completion_tokens: 1234 }, timings: { predicted_per_second: 56.4 } }); r.end("data: [DONE]\n\n");
 }).listen(0, "127.0.0.1"); await new Promise(r => llama.on("listening", r));
-const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port)], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, OLLAMA_MODELS: tmp } });
+const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port)], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, APPDATA: tmp, XDG_CONFIG_HOME: tmp, OLLAMA_MODELS: tmp } });
 const TYPE = { ".html": "text/html", ".png": "image/png", ".woff2": "font/woff2" };
 const site = http.createServer((q, r) => { let f = path.join(root, "docs", new URL(q.url, "http://x").pathname); if (f.endsWith(path.sep)) f += "index.html"; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": TYPE[path.extname(f)] ?? "text/plain" }); r.end(fs.readFileSync(f)); }).listen(0, "127.0.0.1");
 for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } catch { await sleep(50); }
@@ -185,6 +185,21 @@ const checks = {
     assert.ok(await p.eval("[...document.querySelectorAll('.card .name')].every(e=>parseFloat(getComputedStyle(e).fontSize)*new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a>=11)"), "names are too small to read");
     await p.click("#connectBtn"); await p.until("document.querySelector('dialog')"); assert.equal(await p.eval(out), 0);
     return p;
+  },
+  async "a remembered machine that is off: old readings are marked, settings are shared, forget"() {
+    const home = path.join(tmp, "second"), file = path.join(home, "vramap", "settings.json"), own = `http://127.0.0.1:${port + 1}/`, box = "u@127.0.0.1:1"; fs.mkdirSync(path.dirname(file), { recursive: true });
+    const card = { id: "GPU-1", index: 0, name: "NVIDIA GeForce RTX 3090", temp: 95, fan: 80, util: 99, memUsed: 9000, memTotal: 24576 };
+    fs.writeFileSync(file, JSON.stringify({ current: box, computers: [{ address: box, seen: Date.now() - 864e5 * 2, last: { host: { cpu: "AMD EPYC" }, gpus: [card] } }], page: {} }));
+    const second = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port + 1}`, "-nvidia-smi", "no-such-program"], { stdio: "ignore", env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_CONFIG_HOME: home } });
+    try {
+      for (let i = 0; i < 100; i++) try { await fetch(own + "api/hello"); break; } catch { await sleep(50); }
+      const p = await c.page({ shared: true }); await p.goto(own); await p.until("document.querySelector('#world.old [data-id=GPU-1]')"); await p.until(text("#status") + ".includes('No connection over SSH. Readings from')");
+      assert.match(await p.eval(text("[data-id=GPU-1]")), /from \w+ \d/); assert.equal(await p.eval("document.querySelectorAll('.hot').length"), 0, "an old temperature raises an alarm");
+      const fan = "document.querySelector('[data-id=GPU-1] [transform^=rotate]')?.getAttribute('transform')", was = await p.eval(fan); await sleep(400); assert.equal(await p.eval(fan), was, "fans turn without readings");
+      await p.click("text:RU"); await sleep(600); const q = await c.page({ shared: true }); await q.goto(own); await q.until(text("#chatBtn") + ".includes('Чат')", "the language from the settings file");
+      await q.click("#connectBtn"); await q.until("document.querySelector('.known')"); await q.click(".known button:last-child"); await q.until("!document.querySelector('.known')"); await q.until("!document.querySelector('#world.old')"); assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).computers.length, 0);
+      return p;
+    } finally { second.kill(); }
   },
   async "landing page in three languages"() {
     const p = await c.page(); await p.goto(`http://127.0.0.1:${site.address().port}/`);

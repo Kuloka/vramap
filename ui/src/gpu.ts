@@ -25,6 +25,10 @@ export const ramText = (s: State, L: Text, lang: Lang) => {
   return has(ramTotal) && has(ramUsed) ? `${gb(lang, ramUsed)} ${L.of} ${fmt(lang, ramTotal / 1024)} ${L.GB}` : L.noSensor;
 };
 
+/** Since when the numbers are old, 0 while they are live. */
+export const oldSince = (s: State | null, online: boolean) => !s ? 0 : s.seen ?? (online ? 0 : s.time);
+export const when = (lang: Lang, t: number) => new Intl.DateTimeFormat(lang, { ...(new Date(t).toDateString() === new Date().toDateString() ? {} : { day: "numeric", month: "short" }), hour: "2-digit", minute: "2-digit" }).format(t);
+
 export function problems(s: State, L: Text) {
   const a: { id: string; text: string; hot: boolean }[] = [], add = (g: GPU, text: string) => a.push({ id: g.id, text, hot: isHot(g) });
   for (const g of s.gpus) if (g.lost) add(g, L.pLost(g));

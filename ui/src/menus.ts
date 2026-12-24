@@ -22,7 +22,7 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
     ...loaded.map(m => ({ label: `${L.unload}: ${m.name}`, icon: "eject" as const, off: !!t.working, run: () => { if (t.chosen === "ollama " + m.name) talk.stop(); void talk.put(m, "unload"); } })),
     { label: L.cooldown, icon: "temp", note: t.limit ? t.limit + " °C" : L.off, sub: cooldown as Exclude<Items[number], null>[] },
   ];
-  const remote = extras.snapshot().some(e => e.kind === "remote");
+  const remote = extras.snapshot().some(e => e.kind === "remote" && (e.at ?? "") === board.machine);
   const add: Items = [
     { label: L.addNote, icon: "note", run: () => extras.add("note", does.x, does.y) },
     ...(isDemo ? [] : [{ label: L.addRemote, icon: "remote" as const, off: remote, run: () => extras.add("remote", does.x, does.y) }]),

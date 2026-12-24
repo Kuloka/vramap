@@ -11,6 +11,8 @@ import (
 
 func hideWindow(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true} }
 
+func profileDir(_, dir string) string { return dir }
+
 func openBrowser(url string) {
 	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 }

@@ -1,15 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Command, Dialog } from "./Dialog";
-import { feed, isDemo } from "./feed";
+import { board } from "./board";
+import { extras } from "./extras";
+import { feed, isDemo, type Known } from "./feed";
+import { Glyph } from "./Glyph";
+import { short, when } from "./gpu";
 import { storage } from "./storage";
-import type { Text } from "./text";
+import type { Lang, Text } from "./text";
 import type { State } from "./types";
 
 const windows = /Windows/.test(navigator.userAgent);
 
-export function Connect({ state, L, onClose }: { state: State | null; L: Text; onClose: () => void }) {
+export function Connect({ state, lang, L, onClose }: { state: State | null; lang: Lang; L: Text; onClose: () => void }) {
   const [address, setAddress] = useState(storage.get("ssh") ?? ""), [error, setError] = useState("");
   const machine = state?.machine ?? "", cards = state && !isDemo ? state.gpus : [];
+  const [known, setKnown] = useState<Known | null>(null), live = !!machine && !state?.error;
+  useEffect(() => { if (!isDemo) void feed.machines().then(setKnown); }, [machine, live]);
+  const forget = async (a: string) => { await feed.forget(a); board.forgetMachine(a); extras.forgetMachine(a); setKnown(await feed.machines()); };
   const go = async (to: string) => { setError(await feed.setMachine(to)); };
   const to = /^[\w.@-]+$/.test(address) ? address : L.address;
   const submit = (e: FormEvent) => { e.preventDefault(); const to = address.trim(); if (to) { storage.set("ssh", to); void go(to); } };
@@ -42,6 +49,15 @@ export function Connect({ state, L, onClose }: { state: State | null; L: Text; o
               {machine && <button type="button" onClick={() => void go("")}>{L.back}</button>}
             </form>
           )}
+          {!!known?.computers.length && <>
+            <ul className="known">{known.computers.map(c => (
+              <li key={c.address}>
+                <button aria-pressed={c.address === machine} onClick={() => { setAddress(c.address); setError(""); if (c.address !== machine) void go(c.address); }}>{c.address}
+                  <small>{[c.gpus.map(short).join(", "), c.address === machine && live ? L.nowOn : L.wasAt.replace("{t}", when(lang, c.seen))].filter(Boolean).join(", ")}</small></button>
+                <button aria-label={`${L.forget}: ${c.address}`} title={L.forget} onClick={() => void forget(c.address)}><Glyph name="close" /></button>
+              </li>))}</ul>
+            <p>{L.keeps} <span className="path">{known.file}</span></p>
+          </>}
           <div aria-live="polite">
             {error && <p className="bad">{error === "400" ? L.badAddress : error}</p>}
             {waiting && <p className="plain">{L.connecting}: {machine}</p>}

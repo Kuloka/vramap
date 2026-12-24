@@ -20,7 +20,13 @@ To get the layers, start llama.cpp with `-v` and save its output:
 
 You can also open the log with the button or drop it on the page.
 
-On Windows `vramap-app-windows-amd64.exe` is the same program that opens in its own window and stops when you close it. The window is drawn by Edge or Chrome that is already installed. `-app` does the same in the ordinary build. The files are not signed, so Windows may show a warning.
+### As an app
+
+- **Windows**: run `vramap-setup-windows-amd64.exe`. It puts vramap into the Start menu without administrator rights and opens it. Remove it in Settings, Apps. `vramap-app-windows-amd64.exe` is the same app without installing.
+- **Debian, Ubuntu, Mint**: `sudo apt install ./vramap-linux-amd64.deb`, then open vramap from the applications menu.
+- **Other Linux**: `chmod +x vramap-linux-amd64 && ./vramap-linux-amd64 -install`, `-uninstall` undoes it.
+
+The app opens in its own window and stops when you close it. The window is drawn by Edge, Chrome, Chromium or Brave that is already installed. With another browser it opens as a tab and stops a minute after you close it. The files are not signed, so Windows may show a warning.
 
 A model loaded in Ollama on this computer appears by itself. Ollama does not say how it split a model, so with several cards only the total is shown.
 
@@ -60,6 +66,14 @@ You need a login with a key. Nothing is installed there: a short shell script go
 
 `-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files, the chat and the SSH connection are switched off then.
 
+## What it remembers, and what works offline
+
+- One file on the computer where vramap runs: `%APPDATA%\vramap\settings.json` on Windows, `~/.config/vramap/settings.json` on Linux. It holds the machines that have answered over SSH, the last reading of each, card places, notes and settings. No passwords, keys or chat messages.
+- The next start opens the machine that was on the board last. Every machine has its own card places and notes.
+- The internet is never needed. For another machine the local network is enough.
+- A machine that is switched off stays on the board in gray with the time of its last reading. vramap tries again every few seconds and connects by itself.
+- If the computer with vramap is off, the models on other machines keep working, nothing there depends on it. The board, the chat and the cooldown stop with it.
+
 ## Using the board
 
 - Click a card for all its readings. When something is wrong, the message in the corner leads to the card.
@@ -82,6 +96,7 @@ You need a login with a key. Nothing is installed there: a short shell script go
 - The test chat was used with Ollama. With `llama-server` it was tested only through a stand-in.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
+- Installing and removing was tested on Windows 11. The Linux package was unpacked and run in WSL with a stand-in for the browser, not yet on a Linux desktop.
 - Several cards, card loss and overheating were tested only with sample data. The ARM build was never started.
 
 If you have a server with several cards, please open an issue and say what works and what breaks.

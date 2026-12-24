@@ -3,7 +3,7 @@ import { board } from "./board";
 import { isDemo } from "./feed";
 import { storage } from "./storage";
 
-export interface Extra { id: string; kind: "note" | "remote"; text: string }
+export interface Extra { id: string; kind: "note" | "remote"; text: string; /** The machine it belongs to, left out for this computer. */ at?: string }
 
 class Extras {
   private list: readonly Extra[] = [];
@@ -20,12 +20,13 @@ class Extras {
 
   /** Puts a new element with its corner at this point of the window. */
   add(kind: Extra["kind"], x: number, y: number) {
-    const id = kind === "remote" ? "remote" : "note" + Date.now();
+    const at = board.machine, id = kind === "remote" ? "remote" + (at && " " + at) : "note" + Date.now();
     if (this.list.some(e => e.id === id)) return;
     board.place(id, x, y);
-    this.set([...this.list, { id, kind, text: "" }]);
+    this.set([...this.list, { id, kind, text: "", ...(at && { at }) }]);
   }
   remove(id: string) { board.forget(id); this.set(this.list.filter(e => e.id !== id)); }
+  forgetMachine(m: string) { this.set(this.list.filter(e => e.at !== m)); }
   write(id: string, text: string) { this.set(this.list.map(e => e.id === id ? { ...e, text } : e)); }
 }
 export const extras = new Extras();

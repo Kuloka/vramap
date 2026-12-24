@@ -13,6 +13,8 @@ export interface State {
   error?: "no-nvidia-smi" | "nvidia-smi-failed" | "connecting" | "ssh-failed";
   /** What ssh said. */
   detail?: string;
+  /** The readings are old, from this time. Left out when they are live. */
+  seen?: number;
   host: Host;
   gpus: GPU[];
   model: Model | null;

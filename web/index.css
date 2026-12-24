@@ -61,6 +61,8 @@ dialog section{padding:18px 20px;border-bottom:1px solid var(--edge)}dialog sect
 .scroll{overflow:auto;min-height:0}
 code{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:4px 4px 4px 12px;background:var(--card);border:1px solid var(--edge);border-radius:3px;font:13px/1.5 Consolas,Menlo,"DejaVu Sans Mono",monospace;min-height:42px}
 code span{flex:1;min-width:0;overflow-wrap:anywhere;user-select:all}
+.old .card:not(.extra),.old #lines{filter:grayscale(1);opacity:.6}.path{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.known{list-style:none;margin:0 0 10px;padding:0}.known li{display:flex;gap:4px;align-items:stretch;border-top:1px solid var(--edge)}.known li:last-child{border-bottom:1px solid var(--edge)}.known button:first-child{flex:1;min-width:0;display:block;text-align:left;white-space:normal;border-radius:0;padding:8px 10px;color:var(--text);overflow-wrap:anywhere}.known small{display:block;color:var(--mute);font-size:13px}
 .row{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
 input[type=text],select{font:inherit;font-size:14px;color:var(--text);background:var(--card);border:1px solid var(--edge);border-radius:3px;padding:7px 10px;min-height:36px}
 input[type=text]{flex:1;min-width:180px}input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--text);outline-offset:1px}

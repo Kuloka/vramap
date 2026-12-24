@@ -23,6 +23,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/talk.ts` the conversation, model loading and cooldown, works without the chat window; `menus.ts` what the right button offers where, `Menu.tsx` draws it
 - `ui/src/Md.tsx` draws the answer: paragraphs, lists, code; links stay plain text
 - `ui/src/extras.ts`, `Extra.tsx` notes and the control panel on the board, `drag.ts` moves cards
+- `store.go` the settings file: remembered machines with their last reading, and what the page saves through `ui/src/storage.ts`. Never put secrets there
+- `install_windows.go`, `install_linux.go` `-install`, `-uninstall`; `tools/deb.py` packs the .deb; `main.mode=setup` is the Windows installer
 - `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
@@ -45,7 +47,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
 - Listen on 127.0.0.1 by default. Keep the Host check and the `X-Vramap` header check. Model files, the chat and SSH work only on loopback, see `private` in `main.go`.
 - A new weight format needs a reference from ggml in `ui/test/data/make-quant.py`.
-- Never show a guess as a reading. No sensor means "no sensor".
+- Never show a guess as a reading. No sensor means "no sensor". Readings without a connection carry `seen` and are drawn gray with their time.
 - Text goes into all three languages, `en`, `zh` (simplified Chinese) and `ru`. Chinese uses system fonts, Golos has no Chinese glyphs.
 - Do not claim support for hardware nobody has tested; say so in the README.
 

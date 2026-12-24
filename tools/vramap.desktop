@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=vramap
+Comment=Live board of an AI server
+Comment[ru]=Живая доска ИИ-сервера
+Comment[zh_CN]=AI 服务器实时面板
+Exec=vramap -app
+Icon=vramap
+Terminal=false
+Categories=System;Monitor;
+StartupWMClass=vramap

@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { Backdrop } from "./Backdrop";
 import { board } from "./board";
 import { Card, Line } from "./Card";
 import { ExtraCard } from "./Extra";
 import { extras } from "./extras";
 import { isDemo } from "./feed";
-import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short } from "./gpu";
+import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, oldSince, placeOf, ramText, short, when } from "./gpu";
 import type { Target } from "./menus";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
 import type { Lang, Text } from "./text";
@@ -25,9 +25,10 @@ export function BoardView(props: Props) {
   const { state, online } = props;
   const space = useRef<HTMLDivElement>(null), fingers = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
 
-  const more = useSyncExternalStore(extras.subscribe, extras.snapshot);
+  const machine = state?.machine ?? "", all = useSyncExternalStore(extras.subscribe, extras.snapshot), more = useMemo(() => all.filter(e => (e.at ?? "") === machine), [all, machine]);
+  const old = oldSince(state, online);
   // Before the browser paints, so new cards never flash in the corner.
-  useLayoutEffect(() => { if (state) { board.setExtras(more.map(e => e.id)); board.sync(state.gpus, online); } }, [state, online, more]);
+  useLayoutEffect(() => { if (state) { board.sync(state.gpus, !old, machine); board.setExtras(more.map(e => e.id)); } }, [state, old, more, machine]);
   useEffect(() => board.start(), []);
   useEffect(() => {
     // React adds wheel listeners as passive, and a passive one cannot stop the page from zooming.
@@ -62,7 +63,7 @@ export function BoardView(props: Props) {
   return (
     <div id="space" ref={space} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <Backdrop />
-      <div id="world" ref={board.worldRef}>
+      <div id="world" className={old ? "old" : ""} ref={board.worldRef}>
         <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
         <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onMenu={props.onMenu} />)}</div>
       </div>
@@ -72,7 +73,8 @@ export function BoardView(props: Props) {
 
 type Ready = Props & { state: State };
 
-function Lines({ state, lang, L }: Ready) {
+function Lines({ state, online, lang, L }: Ready) {
+  const old = oldSince(state, online);
   const text = (g: GPU) => {
     const d = placeOf(state, g);
     if (g.lost) return L.noConn;
@@ -85,22 +87,24 @@ function Lines({ state, lang, L }: Ready) {
       <Line id="ram" />
       <Line id="model" />
       {state.gpus.map(g => <Line key={g.id} id={g.id} color={colorOf(state, g)} text={text(g)}
-        tone={g.lost ? "lost" : isHot(g) ? "hot" : isNarrow(g) ? "narrow" : ""} />)}
+        tone={old ? "" : g.lost ? "lost" : isHot(g) ? "hot" : isNarrow(g) ? "narrow" : ""} />)}
     </>
   );
 }
 
-function Cards({ state, lang, L, selected, onSelect }: Ready) {
+function Cards({ state, online, lang, L, selected, onSelect }: Ready) {
+  // Old numbers stay on the board, but every card says from when they are.
+  const old = oldSince(state, online), was = old ? L.wasAt.replace("{t}", when(lang, old)) : "";
   const { host: h, model: m } = state;
   const share = has(h.ramTotal) && has(h.ramUsed) ? h.ramUsed / h.ramTotal : null;
   const common = (id: string) => ({ id, selected: selected === id, onSelect });
   return (
     <>
       <Card {...common("cpu")} kind="cpu" label={L.server} name={cpuName(h.cpu)}
-        sub={has(h.cpuUtil) ? `${L.load} ${Math.round(h.cpuUtil)}%` : L.server} big={has(h.cpuTemp) ? Math.round(h.cpuTemp) + "°" : ""}>
+        sub={was ? was : has(h.cpuUtil) ? `${L.load} ${Math.round(h.cpuUtil)}%` : L.server} big={has(h.cpuTemp) ? Math.round(h.cpuTemp) + "°" : ""}>
         <CpuPicture util={h.cpuUtil ?? 0} />
       </Card>
-      <Card {...common("ram")} kind="ram" label={L.ram} name={L.ram} sub={ramText(state, L, lang)} big={share === null ? "" : Math.round(share * 100) + "%"}>
+      <Card {...common("ram")} kind="ram" label={L.ram} name={L.ram} sub={was || ramText(state, L, lang)} big={share === null ? "" : Math.round(share * 100) + "%"}>
         <RamPicture share={share ?? 0} />
       </Card>
       <Card {...common("model")} kind="model" label={L.model} name={m?.name || L.model}
@@ -109,10 +113,10 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
       </Card>
       {state.gpus.map(g => (
         <Card key={g.id} {...common(g.id)} kind="gpu" model={g.name} name={short(g.name)} title={g.name} color={colorOf(state, g)}
-          tone={g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) || isFanDead(g) ? "warm" : ""}
-          label={`GPU ${g.index} ${g.name}, ${g.lost ? L.noConn : has(g.temp) ? g.temp + " °C" : L.noSensor}`}
+          tone={old ? "" : g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) || isFanDead(g) ? "warm" : ""}
+          label={`GPU ${g.index} ${g.name}, ${g.lost ? L.noConn : has(g.temp) ? g.temp + " °C" : L.noSensor}${was && ", " + was}`}
           big={g.lost || !has(g.temp) ? "" : g.temp + "°"}
-          sub={g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
+          sub={was ? was : g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
           mem={g.lost || !has(g.memUsed) || !has(g.memTotal) ? undefined : g.memUsed / g.memTotal * 100}>
           <GpuPicture gpu={g} fans={board.node(g.id).fanRefs} />
         </Card>

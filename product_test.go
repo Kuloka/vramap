@@ -21,7 +21,7 @@ func TestAddress(t *testing.T) {
 		}
 	}
 	for _, a := range []string{"", "-oProxyCommand=calc", "user@-oProxyCommand=calc", "-l@host", "a b", "host;ls", "user@host:22:1", "$(ls)", "host\n-v", "user@host:abc"} {
-		if _, err := newRemote("no-such-ssh", a); err == nil {
+		if _, err := newRemote("no-such-ssh", a, nil); err == nil {
 			t.Errorf("%q was accepted", a)
 		}
 	}
@@ -65,7 +65,7 @@ func TestRemoteScript(t *testing.T) {
 	put("ssh", "exec sh -s\n")
 	put("nvidia-smi", "case \"$*\" in *clocks_event*) echo 'Field \"x\" is not a valid field to query.'; exit 2;; esac\ncat <<X\n"+twoCards+"X\n")
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	r, err := newRemote(filepath.Join(dir, "ssh"), "u@h")
+	r, err := newRemote(filepath.Join(dir, "ssh"), "u@h", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRemoteScript(t *testing.T) {
 }
 
 func TestRemoteFailure(t *testing.T) {
-	r, err := newRemote("no-such-ssh-program", "u@h")
+	r, err := newRemote("no-such-ssh-program", "u@h", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestSetModel(t *testing.T) {
 
 func TestPrivate(t *testing.T) {
 	s, _ := modelServer(t)
-	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat", "/api/model"} {
+	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat", "/api/model", "/api/settings"} {
 		if w := ask(s, "POST", p, "", false); w.Code != http.StatusForbidden {
 			t.Errorf("%s without the header: %d", p, w.Code)
 		}
@@ -284,7 +284,7 @@ func TestPrivate(t *testing.T) {
 
 func TestSetMachine(t *testing.T) {
 	s, _ := modelServer(t)
-	if w := ask(s, "GET", "/api/machine", "", true); w.Code != http.StatusMethodNotAllowed {
+	if w := ask(s, "PUT", "/api/machine", "", true); w.Code != http.StatusMethodNotAllowed {
 		t.Error(w.Code)
 	}
 	if w := ask(s, "POST", "/api/machine", "-oProxyCommand=x", true); w.Code != http.StatusBadRequest {

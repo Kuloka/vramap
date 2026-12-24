@@ -14,4 +14,7 @@ for t in windows/amd64 linux/amd64 linux/arm64; do
 done
 # The same program that opens in its own window, without a console.
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$v -X main.mode=app" -o dist/vramap-app-windows-amd64.exe .
+# The app that puts itself into the Start menu, and packages for Debian and Ubuntu.
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$v -X main.mode=setup" -o dist/vramap-setup-windows-amd64.exe .
+$py tools/deb.py "$v"
 ls -l dist

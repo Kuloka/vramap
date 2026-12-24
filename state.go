@@ -8,6 +8,7 @@ type State struct {
 	Machine string `json:"machine"`          // "" is this computer, otherwise the SSH address
 	Error   string `json:"error,omitempty"`  // "", "no-nvidia-smi", "nvidia-smi-failed", "connecting", "ssh-failed"
 	Detail  string `json:"detail,omitempty"` // what ssh said
+	Seen    int64  `json:"seen,omitempty"`   // the readings are old, from this time; left out when they are live
 	Host    Host   `json:"host"`
 	GPUs    []GPU  `json:"gpus"`
 	Model   *Model `json:"model"`

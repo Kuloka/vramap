@@ -2,17 +2,17 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } fro
 import { board } from "./board";
 import { isDemo, type Snapshot } from "./feed";
 import { Glyph, type GlyphName } from "./Glyph";
-import { colorOf, cpuName, fmt, gb, has, isHot, placeOf, problems, ramText, short } from "./gpu";
+import { colorOf, cpuName, fmt, gb, has, isHot, placeOf, problems, ramText, short, when } from "./gpu";
 import { Work } from "./Chat";
 import type { Target } from "./menus";
 import { talk } from "./talk";
 import type { Lang, Text } from "./text";
 import type { Reading, State } from "./types";
 
-interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onLog: () => void; id: string; state: State; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
+interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onLog: () => void; id: string; state: State; history: Snapshot["history"]; old: number; lang: Lang; L: Text; onClose: () => void }
 
 /** The details of one card. The parent gives it a key, so the side is chosen once per opening and stays. */
-export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, onLog }: Props) {
+export function Panel({ id, state, history, old, lang, L, onClose, onMenu, onModels, onLog }: Props) {
   const box = useRef<HTMLElement>(null), ai = useSyncExternalStore(talk.subscribe, talk.snapshot);
   useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setRoom("panel", innerWidth > 1240 && !box.current!.classList.contains("west") ? 320 : 0); }, [id]);
   useLayoutEffect(() => () => board.setRoom("panel", 0), []);
@@ -57,10 +57,11 @@ export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, 
   const y = (v: number) => (4 + 92 * (high + pad - v) / (high - low + pad * 2)).toFixed(1);
   const close = () => { onClose(); board.node(id).card?.focus(); };
   return (
-    <aside id="panel" ref={box} style={{ "--c": g && (isHot(g) ? "var(--hot)" : colorOf(state, g)) } as CSSProperties}>
+    <aside id="panel" ref={box} style={{ "--c": g && (isHot(g) && !old ? "var(--hot)" : colorOf(state, g)) } as CSSProperties}>
       <button id="close" aria-label={L.close} onClick={close}><Glyph name="close" /></button>
       <h2>{title}</h2>
-      {g && problems(state, L).filter(p => p.id === id).map(p => <p key={p.text} className={p.hot ? "trouble hot" : "trouble"}><Glyph name="warn" />{p.text}</p>)}
+      {old > 0 && <p className="plain">{L.wasAt.replace("{t}", when(lang, old))}</p>}
+      {g && !old && problems(state, L).filter(p => p.id === id).map(p => <p key={p.text} className={p.hot ? "trouble hot" : "trouble"}><Glyph name="warn" />{p.text}</p>)}
       <dl>{rows.flatMap(([icon, k, v]) => [<dt key={k}><Glyph name={icon} />{k}</dt>, <dd key={k + "="}>{v}</dd>,
         icon === "mem" && share !== null && <div key="meter" className="meter"><i style={{ width: `${share * 100}%` }} /></div>])}</dl>
       <div className="notes">
