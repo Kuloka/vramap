@@ -6,7 +6,9 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 
 - `go test ./...` and `go vet ./...` before every commit, also `GOOS=windows go vet ./...`
 - `go run . -demo` opens the simulation, no GPU needed
-- `./build.sh 0.2.0` builds all systems into `dist/` and the demo page into `docs/index.html`
+- `cd ui && npm ci && npm run build` checks the types and builds the page into `web/`. Do it after every change in `ui/` and commit `web/` too, `go build` embeds it
+- `cd ui && npm run dev` serves the page with reload, `/api` goes to gpuboard on port 7070
+- `./build.sh 0.2.0` builds the page, all systems into `dist/` and the demo page into `docs/index.html`
 
 ## Files
 
@@ -15,11 +17,19 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `llamalog.go` finds in a llama.cpp log which layers are on which card
 - `host_linux.go`, `host_windows.go` CPU and memory
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
-- `web/demo.js` simulation with the same data shape as `/api/events`
+- `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
+- `ui/src/types.ts` the same contract as `state.go` (`Model` is in `llamalog.go`), change both together
+- `ui/src/demo.ts` simulation with the same data shape as `/api/events`
+- `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` both languages
+- `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
+- `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
+- `tools/demo.py` packs `web/` into `docs/index.html`
 
 ## Rules
 
 - Go standard library only, no cgo. One file to download and run.
+- The page uses only `react` and `react-dom`. No graph, icon or UI libraries. Ask before adding any package.
+- React renders once per reading. Fans, light, dragging and zoom write to refs in `board.ts` from one `requestAnimationFrame` loop, never through `setState`. Do not give React the attributes `board.ts` writes.
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
 - Listen on 127.0.0.1 by default. Keep the Host check and the `X-Gpuboard` header check.
 - Never show a guess as a reading. No sensor means "no sensor".

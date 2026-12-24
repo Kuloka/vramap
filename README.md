@@ -43,11 +43,19 @@ Parsers and card loss are tested with recorded-style sample output, and the page
 
 ## Build
 
-Go 1.22 or newer, no dependencies:
+Go 1.22 or newer, no dependencies. The built page is in the repository, so Node is not needed:
 
     go build .
-    ./build.sh 0.1.0     all systems, plus docs/index.html for GitHub Pages (needs Python)
+
+The page is React and TypeScript in `ui/`. To change it you need Node 22.12 or newer:
+
+    cd ui
+    npm ci
+    npm run dev          live page, takes data from a running gpuboard, or add ?demo to the address
+    npm run build        checks the types and builds into web/
+
+    ./build.sh 0.1.0     the page, all systems and docs/index.html for GitHub Pages (needs Node and Python)
 
 ## License
 
-MIT. The Golos Text font in `web/` is under the SIL Open Font License, see `web/FONT-LICENSE.txt`.
+MIT. The Golos Text font in `web/` is under the SIL Open Font License, see `web/FONT-LICENSE.txt`. React is under MIT, see `web/REACT-LICENSE.txt`.

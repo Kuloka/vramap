@@ -43,11 +43,19 @@
 
 ## Сборка
 
-Go 1.22 или новее, без зависимостей:
+Go 1.22 или новее, без зависимостей. Собранная страница лежит в репозитории, поэтому Node не нужен:
 
     go build .
-    ./build.sh 0.1.0     все системы и docs/index.html для GitHub Pages (нужен Python)
+
+Страница написана на React и TypeScript в `ui/`. Чтобы её менять, нужен Node 22.12 или новее:
+
+    cd ui
+    npm ci
+    npm run dev          живая страница, данные берёт у запущенного gpuboard, или добавь ?demo к адресу
+    npm run build        проверяет типы и собирает в web/
+
+    ./build.sh 0.1.0     страница, все системы и docs/index.html для GitHub Pages (нужны Node и Python)
 
 ## Лицензия
 
-MIT. Шрифт Golos Text в `web/` под SIL Open Font License, см. `web/FONT-LICENSE.txt`.
+MIT. Шрифт Golos Text в `web/` под SIL Open Font License, см. `web/FONT-LICENSE.txt`. React под MIT, см. `web/REACT-LICENSE.txt`.
