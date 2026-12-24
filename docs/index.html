@@ -16,7 +16,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.55 Golos,"P
 header,main,footer{max-width:1180px;margin:0 auto;padding:0 28px}
 header{display:flex;align-items:center;gap:22px;height:72px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-right:auto}
-.logo svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.2}.logo .solid{fill:currentColor;stroke:none}
+.logo small{font-weight:400;font-size:14px;color:var(--mute)}.logo svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.2}.logo .solid{fill:currentColor;stroke:none}
 a{color:inherit;text-underline-offset:4px;text-decoration-color:#6b6e74}a:hover{text-decoration-color:currentColor}
 button{font:inherit;color:var(--mute);background:none;border:0;padding:6px 8px;cursor:pointer;border-radius:3px}button:hover{color:var(--text)}button[aria-pressed=true]{color:var(--text)}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
@@ -46,7 +46,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
 </head>
 <body>
 <header>
-  <span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3C10 3 6 13 12 13"/><path class="solid" d="M1 1h4v4H1zM11 11h4v4h-4z"/></svg>vramap</span>
+  <span class="logo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3C10 3 6 13 12 13"/><path class="solid" d="M1 1h4v4H1zM11 11h4v4h-4z"/></svg>vramap <small>beta</small></span>
   <a data-repo="" data-t="source">Source code</a>
   <div class="langs" role="group" aria-label="Language"><button data-lang="en">English</button><button data-lang="zh" lang="zh-CN">中文</button><button data-lang="ru" lang="ru">Русский</button></div>
 </header>
@@ -64,6 +64,12 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
   <p class="small" style="margin-top:12px" data-t="sim">This is a simulation of a server with three cards. Move the cards, click one, break something with the buttons below.</p>
 
   <section>
+    <h2 data-t="h2s">Ready in three steps</h2>
+    <figure><picture><source media="(prefers-reduced-motion:reduce)" srcset="media/start.png"><img src="media/start.gif" width="900" height="540" loading="lazy" alt="The first start of vramap"></picture><figcaption data-t="s1">The first start shows what was found, checks that the model answers and asks when the card should cool down.</figcaption></figure>
+    <div class="two"><figure><picture><source media="(prefers-reduced-motion:reduce)" srcset="media/chat.png"><img src="media/chat.gif" width="900" height="540" loading="lazy" alt="The model answers in the chat"></picture><figcaption data-t="s2">A test chat beside the working board. The answer comes from a real model on an RTX 4090.</figcaption></figure><figure><picture><source media="(prefers-reduced-motion:reduce)" srcset="media/lines.png"><img src="media/lines.gif" width="900" height="540" loading="lazy" alt="A line is pulled to another motherboard"></picture><figcaption data-t="s3">Two motherboards on one board. The line of a card can be pulled to the other one, as your own drawing.</figcaption></figure></div>
+  </section>
+
+  <section>
     <h2 data-t="h2what">What you can do with it</h2>
     <dl>
       <div><dt data-t="d1">Notice a sick card</dt><dd data-t="d1t">Overheating, a card that fell off the bus and a riser that runs with fewer lanes are marked on the board as soon as the driver reports them.</dd></div>
@@ -76,7 +82,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
   <section>
     <h2 data-t="h2w">Look at the weights</h2>
     <p class="mute" data-t="w1">Every tensor of the model is on one map. Choose any of them to see its weights, their spread and the exact numbers of the format it was packed in. F16, BF16, Q8, Q6_K, Q5, Q4, Q3_K, Q2_K, IQ4 and MXFP4 can be read.</p>
-    <figure><img src="weights-en.png" width="1549" height="966" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in vramap.</figcaption></figure>
+    <figure id="weights"><img src="weights-en.png" width="1549" height="966" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in vramap.</figcaption></figure>
     <p><a href="demo/#models" data-t="w2">Open a .gguf file right here</a></p>
     <p class="small" data-t="w3">The file is read by your browser and is not uploaded anywhere.</p>
   </section>
@@ -117,6 +123,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
 <script>
 const T = {
   zh: {
+    h2s: "三步即可开始", s1: "首次启动会显示找到的硬件，检查模型能否回答，并询问显卡何时需要降温。", s2: "测试聊天就在实时面板旁边。回答来自一台 RTX 4090 上的真实模型。", s3: "一块面板上的两块主板。可以把显卡的连线拖到另一块主板上，这只是你自己的示意图。",
     source: "源代码", issues: "报告问题", h1: "看清你的显卡和模型在做什么",
     lead: "vramap 把家用 AI 服务器变成一块实时面板：每张显卡、它承载的模型层、温度、显存和风扇。它还能打开模型文件，直接查看权重。",
     win: "下载 Windows 版", free: "免费，MIT 许可证，单个文件。需要 NVIDIA 显卡和驱动。程序没有签名，首次启动时 Windows 可能会显示警告。",
@@ -134,6 +141,7 @@ const T = {
     n3: "线条上的光点跟随显卡负载，并非实测的 PCIe 流量。", n4: "它不运行模型，不修改频率，也不控制风扇。", n5: "不向互联网发送任何内容，没有账号，没有遥测。",
   },
   ru: {
+    h2s: "Готово за три шага", s1: "При первом запуске видно, что нашлось, проверяется, отвечает ли модель, и выбирается, когда карте остывать.", s2: "Тестовый чат рядом с работающей доской. Отвечает настоящая модель на RTX 4090.", s3: "Две материнские платы на одной доске. Линию карты можно перетянуть на другую, это твоя собственная схема.",
     source: "Исходный код", issues: "Сообщить о проблеме", h1: "Видно, чем заняты твои видеокарты и модель",
     lead: "vramap показывает домашний AI-сервер живой доской: каждую карту, слои модели на ней, нагрев, память и вентиляторы. А ещё открывает сам файл модели и показывает веса.",
     win: "Скачать для Windows", free: "Бесплатно, лицензия MIT, один файл. Нужна карта NVIDIA с драйвером. Программа не подписана, поэтому при первом запуске Windows может показать предупреждение.",
@@ -157,7 +165,7 @@ const store = { get() { try { return localStorage.getItem("lang"); } catch { ret
 function show(lang) {
   document.documentElement.lang = CODE[lang];
   for (const e of all("[data-t]")) e.textContent = T[lang][e.dataset.t];
-  document.querySelector("figure img").src = `weights-${lang}.png`;
+  document.querySelector("#weights img").src = `weights-${lang}.png`;
   for (const b of all("[data-lang]")) b.setAttribute("aria-pressed", b.dataset.lang === lang);
 }
 const frame = document.querySelector("iframe"), saved = store.get();

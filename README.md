@@ -1,14 +1,40 @@
+<div align="center">
+
+<img src="tools/vramap.svg" width="64" alt="">
+
 # vramap
 
-Your AI server as a live dark board in the browser. [Русский](README.ru.md)
+**A live map of your AI server**
 
-Every part is a card you can move, joined by lines that say which model layers each GPU holds. GPUs show their temperature, load, memory and spinning fans. If a card overheats, falls off the bus or sits on a bad riser, you see it on the board.
+[Website](https://kuloka.github.io/vramap/) · [Try it in the browser](https://kuloka.github.io/vramap/demo/) · [Download](#get-started) · [Русский](README.ru.md)
 
-Everything stays on your machine: no account, no telemetry, no outside requests.
+<img src="docs/media/board.gif" width="900" alt="The board: moving a card, a fan fails, the message leads to the hot card">
 
-## Run
+</div>
 
-Download the file for your system and start it. The board opens at http://127.0.0.1:7070. You need an NVIDIA card with its driver.
+Every part of the machine is a card you can move, and the lines say which layers of the model each graphics card holds. When a card overheats, falls off the bus or sits on a bad riser, you see it at once.
+
+It is one file. Everything stays on your computer: no account, no telemetry, no outside requests.
+
+> **This is a beta.** It has been used on one real computer with one RTX 4090. Several cards were tested only with sample data, see [Tested](#tested). If you have such a server, please [say what works and what breaks](https://github.com/Kuloka/vramap/issues).
+
+## Get started
+
+| System | File | How |
+| --- | --- | --- |
+| Windows | [vramap-setup-windows-amd64.exe](https://github.com/Kuloka/vramap/releases/latest/download/vramap-setup-windows-amd64.exe) | Run it. No administrator rights needed |
+| Debian, Ubuntu, Mint | [vramap-linux-amd64.deb](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-amd64.deb), [vramap-linux-arm64.deb](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-arm64.deb) | `sudo apt install ./vramap-linux-amd64.deb` |
+| Other Linux | [vramap-linux-amd64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-amd64), [vramap-linux-arm64](https://github.com/Kuloka/vramap/releases/latest/download/vramap-linux-arm64) | `chmod +x`, then run it, or add `-install` |
+
+You need an NVIDIA card with its driver. The files are not signed, so Windows may show a warning.
+
+The first start takes three short steps: what was found, whether the model answers, and when the chat should let the card cool down. You can skip them, and the logo on the board brings them back.
+
+<img src="docs/media/start.gif" width="900" alt="The first start: found hardware, checking a model, choosing a temperature">
+
+### From the terminal
+
+The board opens at http://127.0.0.1:7070.
 
     vramap                      this machine
     vramap -demo                a simulated server, no GPU needed
@@ -19,12 +45,6 @@ To get the layers, start llama.cpp with `-v` and save its output:
     llama-server -m model.gguf -ngl 99 -v 2> server.log
 
 You can also open the log with the button or drop it on the page.
-
-### As an app
-
-- **Windows**: run `vramap-setup-windows-amd64.exe`. It puts vramap into the Start menu without administrator rights and opens it. Remove it in Settings, Apps. `vramap-app-windows-amd64.exe` is the same app without installing.
-- **Debian, Ubuntu, Mint**: `sudo apt install ./vramap-linux-amd64.deb`, then open vramap from the applications menu.
-- **Other Linux**: `chmod +x vramap-linux-amd64 && ./vramap-linux-amd64 -install`, `-uninstall` undoes it.
 
 The app opens in its own window and stops when you close it. The window is drawn by Edge, Chrome, Chromium or Brave that is already installed. With another browser it opens as a tab and stops a minute after you close it. The files are not signed, so Windows may show a warning.
 
@@ -41,6 +61,8 @@ The Models button lists the GGUF files of Ollama, LM Studio, Hugging Face and ll
 The same works on the demo page: the file is read by the browser and is not uploaded.
 
 ## Test chat
+
+<img src="docs/media/chat.gif" width="900" alt="The model writes code in the chat while the board shows the card at work">
 
 The Chat button sends a message to a model on this computer and shows the answer, its speed and the cards at work. It finds Ollama and `llama-server` on port 8080 by itself, `-llama-port` sets another port. Drag the window by its title, pull its corner, double-click the title to put it back. The messages go nowhere else. A model that is not loaded yet is loaded first, as with any other message to Ollama.
 
@@ -67,6 +89,8 @@ You need a login with a key. Nothing is installed there: a short shell script go
 `-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files, the chat and the SSH connection are switched off then.
 
 ## Two motherboards in one frame
+
+<img src="docs/media/lines.gif" width="900" alt="The line of a graphics card is pulled to another motherboard and back">
 
 Two motherboards are two computers, so each one reports its own cards. Connect the second one over SSH, then press Beside next to its address: both stand on one board, up to eight.
 

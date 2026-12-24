@@ -1,5 +1,5 @@
 // Small line icons drawn for vramap on a 16 by 16 field. No icon library.
-const PATHS = {
+export const PATHS = {
   log: "M3.500 1.500H9.500L12.500 4.500V14.500H3.500ZM9.500 1.500V4.500H12.500M6 8H10M6 11H10",
   open: "M1.500 13V3H6L7.500 5H14.500V13Z",
   link: "M2 3H8V8H2ZM5 8V10M3 10H7M10 8.500H14V13H10ZM8 5.500H12V8.500",

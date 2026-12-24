@@ -21,7 +21,7 @@ export async function chrome() {
   ws.onmessage = m => { const d = JSON.parse(m.data), w = wait.get(d.id); if (!w) return subs.forEach(f => f(d)); wait.delete(d.id); d.error ? w[1](new Error(d.error.message)) : w[0](d.result); };
   const send = (method, params = {}, sessionId) => new Promise((ok, bad) => { wait.set(++id, [ok, bad]); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   return {
-    async page({ lang = "en", w = 1400, h = 900, mobile = false, shared = false } = {}) {
+    async page({ lang = "en", w = 1400, h = 900, mobile = false, shared = false, welcome = false } = {}) {
       const { browserContextId } = await send("Target.createBrowserContext"), { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }), s = (m, q) => send(m, q, sessionId);
       const t = { errors: [], urls: [], s };
@@ -34,7 +34,7 @@ export async function chrome() {
       });
       for (const m of ["Page.enable", "Runtime.enable", "Network.enable", "DOM.enable"]) await s(m);
       await s("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
-      await s("Page.addScriptToEvaluateOnNewDocument", { source: `if(!localStorage.getItem("lang"))localStorage.setItem("lang","${lang}")` });
+      await s("Page.addScriptToEvaluateOnNewDocument", { source: `if(!localStorage.getItem("lang"))localStorage.setItem("lang","${lang}");if(${!welcome})localStorage.setItem("welcome","1")` });
       // The checks run side by side, so they do not share the settings of the program.
       if (!shared) await s("Network.setBlockedURLs", { urls: ["*/api/settings"] });
       t.goto = async url => { const l = new Promise(r => t.loaded = r); await s("Page.navigate", { url }); await l; };

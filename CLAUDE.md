@@ -38,6 +38,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - On a phone held upright `board.ts` uses its own layout (`tall`) and saves card places apart from the wide one
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
+- `ui/src/Start.tsx` the first screen and three setup steps, shown once (`welcome` in the settings), the logo brings it back
+- `tools/gifs.mjs`, `tools/gif.py` record the pictures of the README into `docs/media`
 - `ui/src/Backdrop.tsx` the motherboard behind the cards, `ui/src/Glyph.tsx` our own icons
 - `docs/index.html` the landing page, written by hand; `tools/demo.py` packs `web/` into `docs/demo/index.html`
 

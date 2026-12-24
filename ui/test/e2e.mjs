@@ -10,7 +10,7 @@ import { chrome, sleep } from "./browser.mjs";
 import { makeGguf } from "./make-gguf.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url)), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vramap-e2e-"));
-const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), port = 7300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
+const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), port = 17300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
 fs.mkdirSync(models); fs.writeFileSync(path.join(models, "tiny.gguf"), makeGguf()); fs.writeFileSync(path.join(models, "broken.gguf"), makeGguf().subarray(0, 700));
 execFileSync("go", ["build", "-o", exe, "."], { cwd: root, stdio: "inherit" });
 // Stands in for llama-server: thinks, answers slowly to "long", refuses "fail".
@@ -36,6 +36,15 @@ for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } ca
 const pickFake = async p => { await p.click(".float .pick:not(:disabled)"); await p.until("(()=>{const b=[...document.querySelectorAll('#menu button')].find(b=>b.textContent.startsWith('fake'));b?.click();return !!b})()"); await p.until("document.querySelector('.float .pick').textContent.includes('fake')"); };
 const c = await chrome(), text = s => `(document.querySelector(${JSON.stringify(s)})?.innerText ?? "")`;
 const checks = {
+  async "start screen: three steps, once, the logo brings it back"() {
+    const p = await c.page({ welcome: true }); await p.goto(base); await p.until("document.querySelector('#start.first')");
+    await p.click("text:Get started"); await p.until(`${text("#start")}.includes("1 / 3")`); await p.until("document.querySelector('#start .bad')");
+    await p.click("text:Next"); await p.until("document.querySelector('.pickOne')"); await p.eval("[...document.querySelectorAll('.pickOne button')].find(b=>b.textContent.startsWith('fake')).click()");
+    await p.click("text:Check"); await p.until(`${text("#start")}.includes("It answers")`); await p.click("text:Next"); await p.click("text:80 °C"); await p.until("document.querySelector('.heat [aria-checked=true]').textContent==='80 °C'");
+    await p.click("text:Open the board"); await p.until("!document.querySelector('#start')"); await p.goto(base); await p.until("document.querySelector('.card')"); assert.equal(await p.eval("!!document.querySelector('#start')"), false);
+    await p.click("#home"); await p.until("document.querySelector('#start.first')"); await p.click("text:Straight to the board"); await p.until("!document.querySelector('#start')"); assert.deepEqual(p.errors, []);
+    return p;
+  },
   async "simulation: every scene with 1, 3 and 8 cards"() {
     const p = await c.page(); await p.goto(base + "?demo");
     for (const n of [1, 3, 8]) {

@@ -15,6 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: sh build.sh "${GITHUB_REF_NAME#v}"
-      - run: cd dist && sha256sum vramap-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" vramap-* SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes
+      - run: cd dist && sha256sum vramap-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" vramap-* SHA256SUMS --title "$GITHUB_REF_NAME" --latest --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

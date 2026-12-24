@@ -195,11 +195,13 @@ export class Board {
   showAll() { this.touched = false; this.glide(); }
   /** Makes room for the panel, so it does not cover the cards. After the user moved the view it stays as it is. */
   setRoom(who: string, width: number) {
-    const was = this.inset;
+    const was = this.inset + this.west;
     this.rooms[who] = width;
-    if (was !== this.inset && !this.touched) this.glide();
+    if (was !== this.inset + this.west && !this.touched) this.glide();
   }
-  private get inset() { return Math.max(0, ...Object.values(this.rooms)); }
+  private get inset() { return Math.max(0, ...Object.entries(this.rooms).map(([k, v]) => k === "west" ? 0 : v)); }
+  /** The start screen stands on the left. */
+  private get west() { return this.rooms.west ?? 0; }
   /** A word has come from the model: the light runs along its line and through its layers. */
   word() { this.talk = 1; }
   private glide() {
@@ -221,9 +223,9 @@ export class Board {
     const xs = v.map(n => n.to ? n.to[0] : n.x), ys = v.map(n => n.to ? n.to[1] : n.y);
     const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs) + W, y1 = Math.max(...ys) + H;
     const slim = innerWidth <= 700, top = slim ? 84 : 102, bottom = slim ? (isDemo ? 122 : 74) : 84, side = slim ? 10 : 36;
-    const w = innerWidth - side * 2 - this.inset, h = innerHeight - top - bottom, c = this.cam;
+    const w = innerWidth - side * 2 - this.inset - this.west, h = innerHeight - top - bottom, c = this.cam;
     c.z = Math.max(.15, Math.min(1.15, w / (x1 - x0), h / (y1 - y0)));
-    c.x = side + (w - (x1 - x0) * c.z) / 2 - x0 * c.z;
+    c.x = side + this.west + (w - (x1 - x0) * c.z) / 2 - x0 * c.z;
     c.y = top + (h - (y1 - y0) * c.z) / 2 - y0 * c.z;
     // Many cards on a phone: keep them readable and start from the top, the rest is one swipe away.
     if (this.tall && c.z < .58) { c.z = Math.min(.62, w / (x1 - x0)); c.x = side + (w - (x1 - x0) * c.z) / 2 - x0 * c.z; c.y = top - y0 * c.z; }

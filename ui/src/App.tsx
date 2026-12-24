@@ -11,6 +11,7 @@ import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
 import { Panel } from "./Panel";
+import { Start } from "./Start";
 import { storage } from "./storage";
 import { talk } from "./talk";
 import { LANGS, TEXT, type Lang } from "./text";
@@ -28,6 +29,9 @@ export function App() {
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
   const [chat, setChat] = useState(false);
   const t = useSyncExternalStore(talk.subscribe, talk.snapshot), [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
+  // The start screen comes once, the logo brings it back. In the simulation it is asked for by the address.
+  const [start, setStart] = useState<number | null>(() => location.hash === "#start" || (!isDemo && !storage.get("welcome")) ? 0 : null);
+  const begun = () => { if (!isDemo) storage.set("welcome", "1"); setStart(null); };
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
@@ -81,17 +85,17 @@ export function App() {
   const rightClick = (e: MouseEvent) => {
     const at = e.target as Element, card = at.closest<HTMLElement>(".card"), said = at.closest<HTMLElement>("[data-i]");
     // Fields and selected text keep the menu of the browser with its Copy and Paste.
-    if (at.closest("textarea,input,select,dialog,#menu") || (at.closest(".talk") && getSelection()?.toString())) return;
+    if (start !== null || at.closest("textarea,input,select,dialog,#menu") || (at.closest(".talk") && getSelection()?.toString())) return;
     const target: Target | null = card ? { on: card.classList.contains("extra") ? "extra" : "card", id: card.dataset.id! } : said ? { on: "message", i: Number(said.dataset.i) } : at.closest(".float") ? { on: "chat" } : at.closest("#space") ? { on: "board" } : null;
     if (target) { e.preventDefault(); openMenu(e.clientX, e.clientY, target); }
   };
   const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click(), connect: () => setDialog("connect"), known: known.map(k => k.address), whole: full };
 
   return (
-    <div className={isDemo ? "" : "live"} onContextMenu={rightClick}>
+    <div className={[isDemo ? "" : "live", start === null ? "" : start ? "start" : "start zero"].join(" ")} onContextMenu={rightClick}>
       <BoardView state={full} lang={lang} L={L} selected={selected} onSelect={select} onMenu={openMenu} />
       <header>
-        <h1><Logo />vramap</h1>
+        <h1><button id="home" title={L.startPage} aria-label={`vramap, ${L.startPage}`} onClick={() => { setSelected(null); setChat(false); setStart(0); }}><Logo />vramap</button></h1>
         <div className={"state" + (bad ? " bad" : "") + (hot ? " hot" : "")}>
           <Glyph name={bad ? "warn" : state ? "ok" : "load"} />
           <p id="status" aria-live="polite" aria-atomic="true">
@@ -129,6 +133,7 @@ export function App() {
         <button id="fit" onClick={() => board.showAll()}><Glyph name="fit" />{L.fit}</button>
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
+      {start !== null && <Start step={start} state={full} lang={lang} L={L} onStep={setStart} onLang={pickLang} onConnect={() => setDialog("connect")} onDone={begun} />}
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
