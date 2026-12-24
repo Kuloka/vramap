@@ -1,0 +1,92 @@
+// The drawings on the cards. Colors come from --c, which the card sets.
+import { memo, type Ref } from "react";
+import { colorOf, has } from "./gpu";
+import type { GPU, State } from "./types";
+
+export type Kind = "cpu" | "ram" | "model" | "gpu";
+
+const fansOf = (name: string) => /\b(3080|3090|4080|4090|5080|5090|7900|9070)\b/.test(name) ? 3 : /\b(3050|1650|1630|A2000)\b/.test(name) ? 1 : 2;
+
+const ICONS = {
+  gpu: "M1.5 1V19M1.5 3.500H32.500V15.500H1.500M7 15.500V18.500H19V15.5",
+  cpu: "M10 3H24V17H10ZM14 7H20V13H14ZM13 3V.5M17 3V.5M21 3V.5M13 17V19.500M17 17V19.500M21 17V19.500M10 6H7.500M10 10H7.500M10 14H7.500M24 6H26.500M24 10H26.500M24 14H26.5",
+  ram: "M2 5H32V14H2ZM6 8H11V11H6ZM14.5 8H19.500V11H14.500ZM23 8H28V11H23ZM5 14V17M9 14V17M13 14V17M21 14V17M25 14V17M29 14V17",
+  model: "M17 2L31 7L17 12L3 7ZM3 10.500L17 15.500L31 10.500M3 14L17 19L31 14",
+};
+
+export const Icon = memo(function Icon({ kind, name = "" }: { kind: Kind; name?: string }) {
+  const count = kind === "gpu" ? fansOf(name) : 0;
+  return (
+    <svg viewBox="0 0 34 20" className="ico" aria-hidden="true">
+      <path d={ICONS[kind]} />
+      {Array.from({ length: count }, (_, i) => {
+        const x = 4 + 27 / count * (i + .5);
+        return <g key={i}><circle cx={x} cy={9.5} r={3.7} /><circle cx={x} cy={9.5} r={.8} /></g>;
+      })}
+    </svg>
+  );
+});
+
+const R = 53, BLADES = Array.from({ length: 11 }, (_, i) => i);
+
+// The turning group has no transform here: board.ts owns it.
+const Fan = memo(function Fan({ x, turn }: { x: number; turn: Ref<SVGGElement> }) {
+  return (
+    <g transform={`translate(${x} 70)`}>
+      <circle r={R + 2.5} fill="#0c0d0e" />
+      <g ref={turn}>
+        {BLADES.map(i => (
+          <g key={i} transform={`rotate(${i * 360 / 11}) scale(${R / 50})`}>
+            <path d="M13-6C20-21 34-28 45-21Q49-13 50-4C41-13 27-12 15 4Z" fill={i ? "#3a3c40" : "#474a4f"} />
+            <path d="M13-6C20-21 34-28 45-21" className="edge" />
+          </g>
+        ))}
+        <circle r={R * .27} fill="#1c1d1f" />
+        <path d={`M${-R * .1} 0H${R * .1}`} className="mark" />
+      </g>
+      <circle r={R + 2.5} fill="none" stroke="#4b4e53" />
+    </g>
+  );
+});
+
+export function GpuPicture({ gpu, fans }: { gpu: GPU; fans: Ref<SVGGElement>[] }) {
+  // Server cards without a fan sensor have no fans at all, they get a heatsink.
+  if (!has(gpu.fan) && !gpu.lost && !/GeForce|TITAN/i.test(gpu.name))
+    return Array.from({ length: 29 }, (_, i) => <rect key={i} x={21 + i * 7.8} y={24} width={3.4} height={92} fill="#3a3c40" />);
+  return <><Fan x={70} turn={fans[0]} /><Fan x={194} turn={fans[1]} /></>;
+}
+
+export function CpuPicture({ util }: { util: number }) {
+  const h = 80 * util / 100;
+  return (
+    <>
+      {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M84 ${38 + i * 8}H180M${100 + i * 8} 22V118`} stroke="#4b4e53" />)}
+      <rect x={92} y={30} width={80} height={80} fill="#2b2d30" />
+      <rect x={92} y={110 - h} width={80} height={h} fill="#777a80" />
+    </>
+  );
+}
+
+export function RamPicture({ share }: { share: number }) {
+  return [78, 108, 138, 168].map(x => (
+    <g key={x}>
+      <rect x={x} y={22} width={18} height={96} fill="#2b2d30" />
+      <rect x={x} y={118 - 96 * share} width={18} height={96 * share} fill="#777a80" />
+    </g>
+  ));
+}
+
+// The strip is split between the cards by weight, each part in the color of its card.
+export function ModelPicture({ state }: { state: State }) {
+  const count = 48, devices = state.model?.devices ?? [], sum = devices.reduce((a, d) => a + d.weights, 0);
+  let acc = 0, k = 0;
+  return Array.from({ length: count }, (_, i) => {
+    let fill = "#2b2d30";
+    if (sum) {
+      while (k < devices.length - 1 && (i + .5) / count > (acc + devices[k].weights) / sum) acc += devices[k++].weights;
+      const g = state.gpus.find(g => g.index === devices[k].gpu);
+      fill = g ? colorOf(state, g) : "#55585d";
+    }
+    return <rect key={i} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
+  });
+}
