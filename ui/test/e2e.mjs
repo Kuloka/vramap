@@ -13,7 +13,19 @@ const root = fileURLToPath(new URL("../../", import.meta.url)), tmp = fs.mkdtemp
 const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), port = 7300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
 fs.mkdirSync(models); fs.writeFileSync(path.join(models, "tiny.gguf"), makeGguf()); fs.writeFileSync(path.join(models, "broken.gguf"), makeGguf().subarray(0, 700));
 execFileSync("go", ["build", "-o", exe, "."], { cwd: root, stdio: "inherit" });
-const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, OLLAMA_MODELS: tmp } });
+// Stands in for llama-server: thinks, answers slowly to "long", refuses "fail".
+let cut = false;
+const llama = http.createServer(async (q, r) => {
+  if (q.method === "GET") return r.end('{"data":[{"id":"fake"}]}');
+  let b = ""; for await (const x of q) b += x;
+  const said = JSON.parse(b).messages.at(-1).content, put = o => r.write(`data: ${JSON.stringify(o)}\n\n`), word = delta => put({ choices: [{ delta }] });
+  if (said === "fail") { r.writeHead(500); return r.end('{"error":{"message":"out of memory"}}'); }
+  r.on("close", () => { if (!r.writableEnded) cut = true; });
+  word({ reasoning_content: "hmm" }); word({ content: "При" }); await sleep(60); word({ content: "вет <b>" });
+  for (let i = 0; said === "long" && i < 200 && !cut; i++) { word({ content: " more" }); await sleep(50); }
+  put({ choices: [], usage: { completion_tokens: 1234 }, timings: { predicted_per_second: 56.4 } }); r.end("data: [DONE]\n\n");
+}).listen(0, "127.0.0.1"); await new Promise(r => llama.on("listening", r));
+const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port)], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, OLLAMA_MODELS: tmp } });
 const TYPE = { ".html": "text/html", ".png": "image/png", ".woff2": "font/woff2" };
 const site = http.createServer((q, r) => { let f = path.join(root, "docs", new URL(q.url, "http://x").pathname); if (f.endsWith(path.sep)) f += "index.html"; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": TYPE[path.extname(f)] ?? "text/plain" }); r.end(fs.readFileSync(f)); }).listen(0, "127.0.0.1");
 for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } catch { await sleep(50); }
@@ -63,6 +75,17 @@ const checks = {
     await p.s("DOM.setFileInputFiles", { nodeId, files: [path.join(models, "tiny.gguf")] });
     await p.until(text("dialog") + ".includes('Tiny Test')"); await p.click('[title="blk.0.attn_q.weight"]'); await p.until("document.querySelector('.look')");
     await p.click("text:Will it fit"); assert.match(await p.eval(text(".fit")), /GPU 0/); assert.match(await p.eval(text("dialog")), /-ngl 5/);
+    return p;
+  },
+  async "test chat: answer, speed, error, stop"() {
+    const p = await c.page(); await p.goto(base); await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))");
+    await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    const say = async t => { await p.eval("document.querySelector('textarea').focus()"); await p.s("Input.insertText", { text: t }); await p.key("Enter"); }, last = "[...document.querySelectorAll('.talk .assistant')].at(-1)";
+    await say("hi"); await p.until(`${last}?.querySelector('small')`); const a = await p.eval(last + ".innerText"); assert.match(a, /Привет <b>/); assert.match(a, /56 tokens\/s.*1,234/); assert.match(a, /Reasoning/);
+    await say("fail"); await p.until(`${last}.innerText.includes('out of memory')`);
+    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.click("text:Stop"); await p.until(`${last}.innerText.includes('stopped')`);
+    for (let i = 0; i < 40 && !cut; i++) await sleep(50); assert.ok(cut, "the model goes on after Stop");
+    await p.key("Escape"); await p.until("!document.querySelector('dialog')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
     return p;
   },
   async "a problem in the header leads to its card, and the panel covers no cards"() {
@@ -123,6 +146,6 @@ const one = async ([name, run]) => {
 const list = Object.entries(checks), last = list.filter(([n]) => n.startsWith("connection"));
 await Promise.all(list.filter(x => !last.includes(x)).map(one));
 for (const x of last) await one(x);
-await c.quit(); site.close(); program.kill(); await sleep(200);
+await c.quit(); site.close(); llama.close(); program.kill(); await sleep(200);
 try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); } catch { /* left in the temp folder */ }
 process.exit(bad ? 1 : 0);

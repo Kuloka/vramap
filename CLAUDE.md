@@ -19,6 +19,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `host_linux.go`, `host_windows.go` CPU and memory
 - `source.go` where readings come from: this machine or a Linux one over the user's own ssh
 - `ollama.go` what Ollama has loaded, `models.go` finds .gguf files and returns their bytes by ID
+- `chat.go` test chat: lists models of Ollama and llama-server on this computer, streams one answer; the page names a server, never an address
 - `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
@@ -26,7 +27,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/demo.ts` simulation with the same data shape as `/api/events`
 - `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` all languages
 - `ui/src/gguf.ts` reads model files, `quant.ts` unpacks weights, `plan.ts` calculates what fits
-- `ui/src/Models.tsx`, `Weights.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board
+- `ui/src/Models.tsx`, `Weights.tsx`, `Chat.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - On a phone held upright `board.ts` uses its own layout (`tall`) and saves card places apart from the wide one
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
@@ -39,7 +40,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - The page uses only `react` and `react-dom`. No graph, icon or UI libraries. Ask before adding any package.
 - React renders once per reading. Fans, light, dragging and zoom write to refs in `board.ts` from one `requestAnimationFrame` loop, never through `setState`. Do not give React the attributes `board.ts` writes.
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
-- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Vramap` header check. Model files and SSH work only on loopback, see `private` in `main.go`.
+- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Vramap` header check. Model files, the chat and SSH work only on loopback, see `private` in `main.go`.
 - A new weight format needs a reference from ggml in `ui/test/data/make-quant.py`.
 - Never show a guess as a reading. No sensor means "no sensor".
 - Text goes into all three languages, `en`, `zh` (simplified Chinese) and `ru`. Chinese uses system fonts, Golos has no Chinese glyphs.

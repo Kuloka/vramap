@@ -34,6 +34,10 @@ The Models button lists the GGUF files of Ollama, LM Studio, Hugging Face and ll
 
 The same works on the demo page: the file is read by the browser and is not uploaded.
 
+## Test chat
+
+The Chat button sends a message to a model on this computer and shows the answer, its speed and the cards at work. It finds Ollama and `llama-server` on port 8080 by itself, `-llama-port` sets another port. The messages go nowhere else. A model that is not loaded yet is loaded first, as with any other message to Ollama.
+
 ## A server without a screen
 
 The Connect button, or this command, shows another Linux machine over your own SSH:
@@ -44,7 +48,7 @@ You need a login with a key. Nothing is installed there: a short shell script go
 
     ssh -L 7070:127.0.0.1:7070 user@server
 
-`-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files and the SSH connection are switched off then.
+`-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files, the chat and the SSH connection are switched off then.
 
 ## Using the board
 
@@ -65,6 +69,7 @@ You need a login with a key. Nothing is installed there: a short shell script go
 ## Tested
 
 - On a real computer with Windows 11 and one RTX 4090, with models from Ollama, and in WSL.
+- The test chat was used with Ollama. With `llama-server` it was tested only through a stand-in.
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
 - Several cards, card loss and overheating were tested only with sample data. The ARM build was never started.

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -175,9 +176,67 @@ func TestModels(t *testing.T) {
 	}
 }
 
+func TestChat(t *testing.T) {
+	var got string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/tags", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"models":[{"name":"big","size":9000},{"name":"small","size":100},{"name":"busy","size":5000},{"name":"vectors","size":1,"details":{"family":"nomic-bert"}}]}`)
+	})
+	mux.HandleFunc("/api/ps", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"models":[{"name":"busy"}]}`) })
+	mux.HandleFunc("/v1/models", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"data":[{"id":"own"}]}`) })
+	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = string(b)
+		switch {
+		case strings.Contains(got, `"model":"gone"`):
+			w.WriteHeader(404)
+			fmt.Fprint(w, `{"error":{"message":"model not found"}}`)
+		case strings.Contains(got, `"model":"away"`):
+			http.Redirect(w, r, "http://example.invalid/", http.StatusTemporaryRedirect)
+		default:
+			fmt.Fprint(w, "data: hello\n\n")
+		}
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	s, _ := modelServer(t)
+	s.chats = []chatServer{{"ollama", ts.URL}, {"llama", ts.URL}, {"off", "http://127.0.0.1:1"}}
+	var list []chatModel
+	if err := json.Unmarshal(ask(s, "GET", "/api/chat", "", true).Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	names := ""
+	for _, m := range list {
+		names += m.Server + "/" + m.Name + " "
+	}
+	if names != "ollama/busy llama/own ollama/small ollama/big " || !list[0].Loaded {
+		t.Fatal(names)
+	}
+	say := func(server, model string) *httptest.ResponseRecorder {
+		return ask(s, "POST", "/api/chat", `{"server":"`+server+`","model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`, true)
+	}
+	if w := say("llama", "own"); w.Code != 200 || w.Body.String() != "data: hello\n\n" || !strings.Contains(got, `"stream":true`) || !strings.Contains(got, `"content":"hi"`) {
+		t.Fatalf("%d %q %s", w.Code, w.Body.String(), got)
+	}
+	if w := say("llama", "gone"); w.Code != 422 || strings.TrimSpace(w.Body.String()) != "model not found" {
+		t.Errorf("%d %q", w.Code, w.Body.String())
+	}
+	for _, x := range []struct {
+		server, model string
+		code          int
+	}{{"off", "own", 502}, {ts.URL, "own", 400}, {"llama", "away", 422}} {
+		if w := say(x.server, x.model); w.Code != x.code {
+			t.Errorf("%v: %d", x, w.Code)
+		}
+	}
+	if w := ask(s, "POST", "/api/chat", `{"server":"llama"}`, true); w.Code != 400 {
+		t.Error(w.Code)
+	}
+}
+
 func TestPrivate(t *testing.T) {
 	s, _ := modelServer(t)
-	for _, p := range []string{"/api/models", "/api/weights", "/api/machine"} {
+	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat"} {
 		if w := ask(s, "POST", p, "", false); w.Code != http.StatusForbidden {
 			t.Errorf("%s without the header: %d", p, w.Code)
 		}

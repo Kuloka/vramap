@@ -30,7 +30,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 .lost>svg{opacity:.35}.lost .name,.lost .big{color:var(--mute)}
 .glyph{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
 header,.bar{position:fixed;background:var(--card);border:1px solid var(--edge);border-radius:3px}
-header{left:20px;top:20px;padding:10px 16px 11px 14px;pointer-events:none;max-width:min(560px,calc(100vw - 610px))}#status button{display:inline;pointer-events:auto;font:inherit;color:inherit;min-height:0;padding:0;text-align:left;white-space:normal;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+header{left:20px;top:20px;padding:10px 16px 11px 14px;pointer-events:none;max-width:min(560px,calc(100vw - 690px))}#status button{display:inline;pointer-events:auto;font:inherit;color:inherit;min-height:0;padding:0;text-align:left;white-space:normal;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 h1{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;margin:0 0 3px}
 #logo{width:18px;height:18px;fill:none;stroke:var(--text);stroke-width:1.2}#logo .solid{fill:var(--text);stroke:none}
 .state{display:flex;gap:10px;color:var(--mute)}.state .glyph{width:18px;height:18px;margin-top:1px}.state.bad{color:var(--warn)}.state.hot{color:var(--hot)}#status{margin:0}
@@ -85,21 +85,26 @@ input[type=text]{flex:1;min-width:180px}input:focus-visible,select:focus-visible
 .look p{font-size:13px;margin:8px 0 0}.stats{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:14px}.stats+.stats{margin-top:4px}.stats dd{text-align:right;overflow-wrap:anywhere}
 .hist{display:block;width:100%;height:64px;margin-top:10px}.hist path{stroke:var(--mute);stroke-width:1;vector-effect:non-scaling-stroke;fill:none}
 #drop{position:fixed;inset:12px;z-index:5;display:flex;align-items:center;justify-content:center;background:#111213e6;border:2px dashed #8b8e94;border-radius:3px;pointer-events:none;font-size:20px}
+.chat{display:flex;flex-direction:column;min-height:0;height:min(640px,calc(100vh - 110px))}.chat .empty{flex:1}.chat>div{padding:12px 20px}.chat .with{display:flex;gap:8px;border-bottom:1px solid var(--edge)}.chat select{flex:1;min-width:0}
+.talk{flex:1;min-height:0;overflow:auto}.talk:focus-visible{outline:2px solid var(--text);outline-offset:-2px}.talk p{color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 6px}.talk .thinks,.talk details p,.hello p{color:var(--mute)}.talk .thinks:empty{margin:0}.talk small{color:var(--mute);font-size:13px}
+.talk>div{margin-bottom:18px}.talk .user{width:fit-content;max-width:85%;margin-left:auto;background:var(--card);border:1px solid var(--edge);border-radius:3px;padding:8px 12px}.talk .user p{margin:0}.hello{max-width:52ch}.hello button{margin-top:14px}
+.cards{list-style:none;margin:0;padding:10px 20px;max-height:92px;overflow:auto;border-top:1px solid var(--edge);font-size:13px;color:var(--mute);flex:none}.cards li{display:flex;align-items:center;gap:10px;line-height:20px}.cards i{flex:none;width:72px;height:5px;background:#2b2d30}.cards b{display:block;height:100%;background:var(--c)}
+.chat .say{display:flex;gap:8px;align-items:stretch;border-top:1px solid var(--edge)}textarea{flex:1;min-width:0;resize:none;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--edge);border-radius:3px;padding:8px 10px}textarea:focus-visible{outline:2px solid var(--text);outline-offset:1px}
 /* The demo bar keeps only icons when space is short, the chosen one still has its name. */
 @media(max-width:1250px){#scenes button:not([aria-pressed=true]) span{display:none}}
-@media(max-width:1100px){.top .word span{display:none}header{max-width:calc(100vw - 370px)}}
+@media(max-width:1100px){.top .word span{display:none}header{max-width:calc(100vw - 410px)}}
 @media(max-width:1000px){.look{grid-template-columns:1fr 1fr}.look .side{grid-column:1/3}}
 /* A phone: the header over the whole width with the languages in it, all buttons at the bottom within reach of the thumb. */
 @media(max-width:700px){
 header{left:0;right:0;top:0;max-width:none;border-width:0 0 1px;border-radius:0;padding:9px 12px 10px}.state{min-width:0}
 .top{display:contents}.top #langs{position:fixed;right:6px;top:5px;border:0;margin:0;padding:0}#langs>.glyph{display:none}#langs button{min-height:30px;padding:4px 8px}
 .top>.word{position:fixed;bottom:0;width:33.4vw;height:54px;flex-direction:column;gap:3px;font-size:12px;padding:4px;background:var(--card);border-top:1px solid var(--edge);border-radius:0}
-.top .word span{display:block}.top .word span:has(+.brief){display:none}#modelsBtn{left:0}#connectBtn{left:33.3vw}#logBtn{left:50vw}.live .top>.word{width:25vw}.live #connectBtn{left:25vw}
+.top .word span{display:block}.top .word span:has(+.brief){display:none}#modelsBtn{left:0}#connectBtn{left:33.3vw}#logBtn{left:50vw}.live .top>.word{width:20vw}#chatBtn{left:20vw}.live #connectBtn{left:40vw}.live #logBtn{left:60vw}
 .right{right:0;bottom:0;height:54px;width:33.3vw;padding:0;border-width:1px 0 0;border-radius:0;gap:0}.right button{flex:1;height:54px;flex-direction:column;gap:3px;font-size:12px;padding:4px}#in,#out{display:none!important}
-.live .right{width:25vw}.live #tidy{position:fixed;right:8px;bottom:62px;height:36px;flex-direction:row;background:var(--card);border:1px solid var(--edge)}
+.live .right{width:20vw}.live #tidy{position:fixed;right:8px;bottom:62px;height:36px;flex-direction:row;background:var(--card);border:1px solid var(--edge)}
 .left{left:0;right:0;bottom:54px;border-width:1px 0 0;border-radius:0;justify-content:space-between;padding:3px 6px}.left button{padding:6px 8px}.left .grp{border:0;margin:0;padding:0}.left #count{min-width:0;font-size:13px}
 .ico{display:none}.name{font-size:20px}.sub{font-size:17px}.many .name{font-size:20px}.many .sub{font-size:17px}.big{font-size:32px}.body{padding:7px 12px}#lines text,#lines.many text{font-size:20px}.mem{height:7px}
 #panel,#panel.west{left:0;right:0;top:auto;bottom:0;width:auto;max-height:62dvh;z-index:2;border-width:1px 0 0;border-radius:0}
 dialog,dialog.small{width:100vw;height:100dvh;max-height:none;border:0;margin:0}.split{display:block;overflow:auto}.list{border-right:0;border-bottom:1px solid var(--edge);max-height:210px}.scroll{overflow:visible}dialog.small .scroll{overflow:auto}.split.alone .scroll{height:100%}
 .look{grid-template-columns:1fr}.look .side{grid-column:1}.map label{width:112px}.fit{grid-template-columns:1fr}.fit .meter{grid-row:auto}.fit .num,.fit span:last-child{text-align:left}.fit>div:not(.meter){display:none}dialog h3 small{display:block;margin:2px 0 0}
-input[type=text],select{font-size:16px}}
+.chat{height:auto;flex:1}input[type=text],select,textarea{font-size:16px}}

@@ -35,6 +35,7 @@ type server struct {
 	smi      string
 	ssh      string // path of the ssh program
 	models   *library
+	chats    []chatServer
 }
 
 func (s *server) publish(b []byte) {
@@ -192,6 +193,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/log", s.uploadLog)
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vramap ", version) })
 	mux.HandleFunc("/api/machine", s.private(s.setMachine))
+	mux.HandleFunc("/api/chat", s.private(s.chat))
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)
@@ -206,6 +208,7 @@ func main() {
 	noOpen := flag.Bool("no-open", false, "do not open the browser")
 	sshTo := flag.String("ssh", "", "show another Linux machine, user@host or user@host:port, with your SSH key")
 	app := flag.Bool("app", mode == "app", "open in its own window and stop when it is closed")
+	llama := flag.Int("llama-port", 8080, "port of llama-server on this computer, for the test chat")
 	lib := &library{ollama: ollamaDir()}
 	flag.Func("models", "one more folder with .gguf models, can be repeated", func(d string) error {
 		if st, err := os.Stat(d); err != nil || !st.IsDir() {
@@ -235,7 +238,8 @@ func main() {
 		log.Fatalf("cannot listen on %s: %v (try -addr 127.0.0.1:7071)", *addr, err)
 	}
 	ta := ln.Addr().(*net.TCPAddr)
-	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib}
+	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib,
+		chats: []chatServer{{"ollama", "http://127.0.0.1:11434"}, {fmt.Sprintf("127.0.0.1:%d", *llama), fmt.Sprintf("http://127.0.0.1:%d", *llama)}}}
 	if s.src, err = s.open(*sshTo); err != nil {
 		log.Fatal(err)
 	}
