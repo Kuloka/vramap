@@ -11,6 +11,8 @@ export const cpuName = (s: string) => s.replace(/\((R|TM)\)/gi, "").replace(/\s+
 export const isHot = (g: GPU) => !g.lost && (g.throttle || (has(g.temp) && g.temp >= 88));
 export const isWarm = (g: GPU) => !g.lost && !isHot(g) && has(g.temp) && g.temp >= 80;
 export const isNarrow = (g: GPU) => !g.lost && has(g.width) && has(g.widthMax) && g.width * 4 <= g.widthMax;
+/** A stopped fan is normal on a cool card, not on a hot one. */
+export const isFanDead = (g: GPU) => !g.lost && g.fan === 0 && has(g.temp) && g.temp >= 70;
 const isFull = (g: GPU) => !g.lost && has(g.memUsed) && has(g.memTotal) && g.memUsed / g.memTotal > .97;
 export const placeOf = (s: State, g: GPU) => s.model?.devices.find(d => d.gpu === g.index);
 
@@ -24,13 +26,14 @@ export const ramText = (s: State, L: Text, lang: Lang) => {
 };
 
 export function problems(s: State, L: Text) {
-  const a: string[] = [];
-  for (const g of s.gpus) if (g.lost) a.push(L.pLost(g));
-  for (const g of s.gpus) if (isHot(g)) a.push((g.throttle ? L.pHot : L.pWarm)(g));
+  const a: { id: string; text: string; hot: boolean }[] = [], add = (g: GPU, text: string) => a.push({ id: g.id, text, hot: isHot(g) });
+  for (const g of s.gpus) if (g.lost) add(g, L.pLost(g));
+  for (const g of s.gpus) if (isHot(g)) add(g, (isFanDead(g) ? L.pFan : g.throttle ? L.pHot : L.pWarm)(g));
   for (const g of s.gpus) {
-    if (isWarm(g)) a.push(L.pWarm(g));
-    if (isNarrow(g)) a.push(L.pNarrow(g));
-    if (isFull(g)) a.push(L.pMem(g));
+    if (isFanDead(g) && !isHot(g)) add(g, L.pFan(g));
+    else if (isWarm(g)) add(g, L.pWarm(g));
+    if (isNarrow(g)) add(g, L.pNarrow(g));
+    if (isFull(g)) add(g, L.pMem(g));
   }
   return a;
 }

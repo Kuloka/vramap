@@ -32,7 +32,7 @@ const checks = {
   },
   async "languages change and stay after a reload"() {
     const p = await c.page(); await p.goto(base + "?demo");
-    for (const [name, code, word] of [["中文", "zh-CN", "模型"], ["Русский", "ru", "Модели"], ["English", "en", "Models"], ["Русский", "ru", "Модели"]]) { await p.click("text:" + name); await p.until(`document.documentElement.lang===${JSON.stringify(code)}&&${text("#modelsBtn")}.includes(${JSON.stringify(word)})`); }
+    for (const [name, code, word] of [["中文", "zh-CN", "模型"], ["Русский", "ru", "Модели"], ["English", "en", "Models"], ["Русский", "ru", "Модели"]]) { await p.click(`[aria-label="${name}"]`); await p.until(`document.documentElement.lang===${JSON.stringify(code)}&&${text("#modelsBtn")}.includes(${JSON.stringify(word)})`); }
     await p.goto(base + "?demo"); await p.until("document.documentElement.lang==='ru'");
     return p;
   },
@@ -42,8 +42,8 @@ const checks = {
     await p.key("Escape"); await p.until("!document.querySelector('#panel')?.checkVisibility()");
     await p.eval("document.querySelector('#modelsBtn').focus()"); await p.key("Enter"); await p.click("text:tiny"); await p.until("document.querySelector('.map button')");
     assert.equal(await p.eval("document.querySelectorAll('.map button[tabindex=\"0\"]').length"), 1);
-    await p.eval("document.querySelector('.map button[tabindex=\"0\"]').focus()"); await p.key("ArrowRight"); await p.key("ArrowRight");
-    await p.until("document.activeElement.title==='blk.2.attn_q.weight'"); await p.until("document.querySelector('.look canvas')");
+    await p.eval("document.querySelector('.map button[tabindex=\"0\"]').focus()"); await p.key("ArrowLeft"); await p.key("ArrowLeft"); await p.key("ArrowRight");
+    await p.until("document.activeElement.title==='blk.1.attn_q.weight'"); await p.until("document.querySelector('.look canvas')");
     await p.key("Escape"); await p.until("!document.querySelector('dialog')"); assert.equal(await p.eval("document.activeElement.id"), "modelsBtn");
     return p;
   },
@@ -62,21 +62,45 @@ const checks = {
     const { root: doc } = await p.s("DOM.getDocument"), { nodeId } = await p.s("DOM.querySelector", { nodeId: doc.nodeId, selector: "#modelFile" });
     await p.s("DOM.setFileInputFiles", { nodeId, files: [path.join(models, "tiny.gguf")] });
     await p.until(text("dialog") + ".includes('Tiny Test')"); await p.click('[title="blk.0.attn_q.weight"]'); await p.until("document.querySelector('.look')");
-    assert.match(await p.eval(text(".fit")), /GPU 0/); assert.match(await p.eval(text("dialog")), /-ngl 5/);
+    await p.click("text:Will it fit"); assert.match(await p.eval(text(".fit")), /GPU 0/); assert.match(await p.eval(text("dialog")), /-ngl 5/);
+    return p;
+  },
+  async "a problem in the header leads to its card, and the panel covers no cards"() {
+    const p = await c.page({ lang: "ru" }); await p.goto(base + "?demo"); await p.eval("document.querySelectorAll('#scenes button')[2].click()");
+    await p.click("#status button"); await p.until("document.querySelector('#panel')?.innerText.includes('GPU 1')"); await sleep(900);
+    assert.ok(await p.eval("(()=>{const a=document.querySelector('#panel').getBoundingClientRect();return [...document.querySelectorAll('.card')].every(c=>{const b=c.getBoundingClientRect();return b.right<=a.left||b.left>=a.right||b.top>=a.bottom||b.bottom<=a.top})})()"), "the panel covers a card");
+    await p.until("document.title.startsWith('GPU 1')");
+    return p;
+  },
+  async "moved cards stay after Fit and go back with Arrange"() {
+    const p = await c.page(); await p.goto(base + "?demo"); await p.until("document.querySelector('.card')");
+    const left = "document.querySelector('.card').style.left"; const was = await p.eval(left);
+    assert.equal(await p.eval("!!document.querySelector('#tidy')"), false);
+    await p.eval("document.querySelector('.card').focus()"); for (let i = 0; i < 3; i++) await p.key("ArrowRight"); await p.until(left + "==='48px'");
+    await p.click("#fit"); await sleep(600); assert.equal(await p.eval(left), "48px"); await p.click("#tidy"); await p.until(left + `===${JSON.stringify(was)}`); await p.until("!document.querySelector('#tidy')");
+    return p;
+  },
+  async "the number of the weight under the pointer"() {
+    const p = await c.page(); await p.goto(base); await p.click("#modelsBtn"); await p.click("text:tiny"); await p.until("document.querySelector('canvas.still')?.width===48");
+    const said = "document.querySelector('canvas.still').nextSibling.textContent", first = await p.eval(said); assert.match(first, /^Row \d+, column \d+: -?[\d.]+/);
+    const [x, y] = await p.eval("(()=>{const e=document.querySelector('canvas.still');e.scrollIntoView();const r=e.getBoundingClientRect();return[r.x+r.width*.7,r.y+r.height*.6]})()");
+    await p.s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await p.until(said + `!==${JSON.stringify(first)}`);
     return p;
   },
   async "connection: no driver, wrong address, no answer, back"() {
     const p = await c.page(); await p.goto(base); await p.click("#connectBtn"); await p.until("document.querySelector('dialog p.bad')");
     const type = v => p.eval(`(()=>{const e=document.querySelector('#ssh');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(v)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
-    await type("two words"); await p.click("dialog form .main"); await p.until(text("dialog") + ".includes('must look like')");
+    await type("two words"); await p.click("dialog form .main"); await p.until(text("dialog") + ".includes('Write the address as')");
     await type("nobody@127.0.0.1:1"); await p.click("dialog form .main"); await p.until(text("dialog") + ".includes('No connection over SSH')");
     await p.click("text:Back to this computer"); await p.until(`!${text("#status")}.includes('nobody')`);
     return p;
   },
   async "phone: nothing sticks out"() {
     const p = await c.page({ w: 375, h: 812, mobile: true, lang: "ru" }); await p.goto(base + "?demo"); await p.until("document.querySelector('.card')");
-    const out = "[...document.querySelectorAll('header,.top,#demo,dialog,dialog section')].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect()).filter(r=>r.left<-1||r.right>376).length";
-    assert.equal(await p.eval(out), 0); await p.click("#connectBtn"); await p.until("document.querySelector('dialog')"); assert.equal(await p.eval(out), 0);
+    const out = "[...document.querySelectorAll('header,.bar,.word,#demo,dialog,dialog section')].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect()).filter(r=>r.left<-1||r.right>376).length";
+    assert.equal(await p.eval(out), 0);
+    assert.ok(await p.eval("[...document.querySelectorAll('.card .name')].every(e=>parseFloat(getComputedStyle(e).fontSize)*new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a>=11)"), "names are too small to read");
+    await p.click("#connectBtn"); await p.until("document.querySelector('dialog')"); assert.equal(await p.eval(out), 0);
     return p;
   },
   async "landing page in three languages"() {

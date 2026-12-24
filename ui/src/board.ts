@@ -7,7 +7,7 @@ import { storage } from "./storage";
 import type { GPU } from "./types";
 
 export const W = 264, H = 208;
-const STEP = 244, COL = 470;
+const COL = 470, SIDE = W / 2 + 16;
 type Point = [x: number, y: number];
 
 /** One card on the board with its elements. Ref callbacks are made once, so React does not detach them on every render. */
@@ -33,10 +33,17 @@ export class Board {
   private backdrop: SVGSVGElement | null = null;
   private tile: SVGPatternElement | null = null;
   private cam = { x: 0, y: 0, z: 1 };
+  /** Where the camera glides to, null when it stands. */
+  private goal: { x: number; y: number; z: number } | null = null;
+  /** Room on the right taken by the open panel. */
+  private inset = 0;
   private all = new Map<string, Node>();
   private shown: Node[] = [];
   private gpus: GPU[] = [];
   private shape = "";
+  /** A phone held upright: two columns of cards under each other instead of a wide board. */
+  private tall = false;
+  private listeners = new Set<() => void>();
   private online = true;
   private moved: Record<string, Point> = {};
   /** Set once the user moves something: from then on the board does not fit itself to the window. */
@@ -48,6 +55,12 @@ export class Board {
   constructor() {
     if (!isDemo) try { this.moved = JSON.parse(storage.get("places") ?? "") || {}; } catch { /* nothing saved */ }
   }
+
+  // For the button that puts moved cards back.
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
+  isMoved = () => this.shown.some(n => this.placeKey(n.id) in this.moved);
+  private placeKey(id: string) { return this.tall ? "tall " + id : id; }
+  private saveMoved() { if (!isDemo) storage.set("places", JSON.stringify(this.moved)); for (const f of this.listeners) f(); }
 
   worldRef = (e: HTMLElement | null) => { this.world = e; };
   backdropRef = (e: SVGSVGElement | null) => { this.backdrop = e; };
@@ -68,49 +81,76 @@ export class Board {
   }
 
   private arrange() {
-    const old = new Set(this.shown), gs = this.gpus, two = gs.length > 4;
+    this.tall = innerWidth <= 700 && innerHeight > innerWidth;
+    const old = new Set(this.shown), gs = this.gpus, two = gs.length > 4, STEP = two ? 220 : 244;
     const right = two ? Math.ceil(gs.length / 2) : gs.length;
     this.shown = [];
     const put = (id: string, x: number, y: number) => {
       const n = this.node(id);
-      [n.x, n.y] = this.moved[id] ?? [x, y];
+      [n.x, n.y] = this.moved[this.placeKey(id)] ?? [x, y];
       if (!old.has(n)) n.angle = n.speed = 0;
       this.shown.push(n);
     };
     put("cpu", 0, 0);
-    put("ram", two ? 0 : -COL, two ? -STEP * 1.25 : -STEP * .6);
-    put("model", two ? 0 : -COL, two ? STEP * 1.25 : STEP * .6);
+    if (this.tall) {
+      put("ram", -SIDE, -H - 50); put("model", SIDE, -H - 50);
+      gs.forEach((g, i) => put(g.id, gs.length === 1 ? 0 : i % 2 ? SIDE : -SIDE, H + 90 + (i >> 1) * (H + 70)));
+    } else {
+    put("ram", two ? 0 : -COL, two ? -STEP * 1.3 : -STEP * .6);
+    put("model", two ? 0 : -COL, two ? STEP * 1.3 : STEP * .6);
     gs.forEach((g, i) => {
       const r = i < right, k = r ? i : i - right, m = r ? right : gs.length - right;
       put(g.id, r ? COL : -COL, (k - (m - 1) / 2) * STEP);
     });
+    }
     if (!this.touched) this.fit();
     this.paint();
   }
 
-  /** The "Fit" button: forgets the moved cards and shows the whole board. */
-  reset() {
-    this.moved = {}; this.touched = false;
-    if (!isDemo) storage.set("places", "{}");
-    this.arrange();
+  /** The "Fit" button: shows the whole board, the cards stay where the user put them. */
+  showAll() { this.touched = false; this.glide(); }
+  /** Makes room for the panel, so it does not cover the cards. After the user moved the view it stays as it is. */
+  setPanel(open: boolean) {
+    const inset = open && innerWidth > 1240 ? 320 : 0;
+    if (inset === this.inset) return;
+    this.inset = inset;
+    if (!this.touched) this.glide();
+  }
+  private glide() {
+    const from = { ...this.cam };
+    this.fit();
+    if (!this.still.matches) { this.goal = { ...this.cam }; Object.assign(this.cam, from); }
+    this.dirty = true;
+  }
+  /** Puts moved cards back. */
+  tidy() {
+    for (const n of this.shown) delete this.moved[this.placeKey(n.id)];
+    this.touched = false; this.arrange(); this.saveMoved();
   }
 
   private fit() {
+    this.goal = null;
     const v = this.shown;
     if (!v.length) return;
     const x0 = Math.min(...v.map(n => n.x)), y0 = Math.min(...v.map(n => n.y)), x1 = Math.max(...v.map(n => n.x)) + W, y1 = Math.max(...v.map(n => n.y)) + H;
-    const slim = innerWidth <= 700, top = slim ? 156 : innerWidth <= 900 ? 152 : 102, bottom = slim ? (isDemo ? 156 : 68) : 84, side = slim ? 14 : 36;
-    const w = innerWidth - side * 2, h = innerHeight - top - bottom, c = this.cam;
+    const slim = innerWidth <= 700, top = slim ? 84 : 102, bottom = slim ? (isDemo ? 122 : 74) : 84, side = slim ? 10 : 36;
+    const w = innerWidth - side * 2 - this.inset, h = innerHeight - top - bottom, c = this.cam;
     c.z = Math.max(.15, Math.min(1.15, w / (x1 - x0), h / (y1 - y0)));
     c.x = side + (w - (x1 - x0) * c.z) / 2 - x0 * c.z;
     c.y = top + (h - (y1 - y0) * c.z) / 2 - y0 * c.z;
+    // Many cards on a phone: keep them readable and start from the top, the rest is one swipe away.
+    if (this.tall && c.z < .58) { c.z = Math.min(.62, w / (x1 - x0)); c.x = side + (w - (x1 - x0) * c.z) / 2 - x0 * c.z; c.y = top - y0 * c.z; }
   }
 
-  resized = () => { if (!this.touched) { this.fit(); this.dirty = true; } };
+  resized = () => {
+    if (this.tall !== (innerWidth <= 700 && innerHeight > innerWidth)) { this.touched = false; return this.arrange(); }
+    if (!this.touched) { this.fit(); this.dirty = true; }
+  };
 
-  pan(dx: number, dy: number) { this.cam.x += dx; this.cam.y += dy; this.touched = this.dirty = true; }
+  pan(dx: number, dy: number) { this.goal = null; this.cam.x += dx; this.cam.y += dy; this.touched = this.dirty = true; }
 
   zoom(by: number, x = innerWidth / 2, y = innerHeight / 2) {
+    this.goal = null;
     const c = this.cam, z = Math.max(Math.min(.25, c.z), Math.min(2.5, c.z * by)), f = z / c.z;
     c.x = x - (x - c.x) * f; c.y = y - (y - c.y) * f; c.z = z;
     this.touched = this.dirty = true;
@@ -120,12 +160,12 @@ export class Board {
   move(n: Node, x: number, y: number) { n.x = x; n.y = y; this.dirty = true; }
   /** Remembers the place of a card after the user moved it. */
   keep(n: Node) {
-    this.touched = true; this.moved[n.id] = [Math.round(n.x), Math.round(n.y)];
-    if (!isDemo) storage.set("places", JSON.stringify(this.moved));
+    this.touched = true; this.moved[this.placeKey(n.id)] = [Math.round(n.x), Math.round(n.y)];
+    this.saveMoved();
   }
 
-  /** True when the card is in the right half of the window, so the panel must open on the left. */
-  onRight(id: string) { return this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
+  /** True when the panel on the right would cover the card, it opens on the left then. */
+  onRight(id: string) { return (this.touched || innerWidth <= 1240) && this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
 
   private paint() {
     this.dirty = false;
@@ -139,7 +179,13 @@ export class Board {
       if (!n.path || !n.run || !n.label) continue;
       const dx = n.x - c.x, dy = n.y - c.y;
       let a: Point, b: Point, d: string;
-      if (Math.abs(dx) > W) {
+      if (this.tall && n.gpu && dy > H) {
+        // Down between the two columns, then into the card from above. Each line has its own place in the gap.
+        const off = this.gpus.indexOf(n.gpu) * 4 - (this.gpus.length - 1) * 2;
+        a = [c.x + W / 2 + off, c.y + H]; b = [n.x + W / 2, n.y];
+        d = `M${a}V${b[1] - 74}C${a[0]} ${b[1] - 14} ${b[0]} ${b[1] - 60} ${b}`;
+        a = [a[0], b[1] - 74];
+      } else if (Math.abs(dx) > W) {
         const s = Math.sign(dx);
         a = [c.x + (s > 0 ? W : 0), c.y + H / 2]; b = [n.x + (s > 0 ? 0 : W), n.y + H / 2];
         const k = Math.max(50, Math.abs(b[0] - a[0]) / 2) * s;
@@ -164,6 +210,12 @@ export class Board {
 
   private frame(now: number) {
     const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
+    if (this.goal) {
+      const c = this.cam, g = this.goal, k = 1 - Math.exp(-dt * 13);
+      c.x += (g.x - c.x) * k; c.y += (g.y - c.y) * k; c.z += (g.z - c.z) * k;
+      if (Math.abs(g.x - c.x) + Math.abs(g.y - c.y) + Math.abs(g.z - c.z) * 500 < .5) { Object.assign(c, g); this.goal = null; }
+      this.dirty = true;
+    }
     if (this.dirty) this.paint();
     for (const n of this.shown) {
       const g = n.gpu, run = n.run;

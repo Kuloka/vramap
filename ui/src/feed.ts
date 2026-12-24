@@ -42,11 +42,11 @@ class Feed {
   setScene(scene: Scene) { this.demo.scene = scene; this.accept(this.demo.step()); }
   addCards(d: number) { this.demo.n += d; this.accept(this.demo.step()); }
 
-  /** Shows another machine over SSH, or this one for "". Returns what went wrong, or "". */
+  /** Shows another machine over SSH, or this one for "". Returns "", or the HTTP status: 400 is a bad address. */
   async setMachine(address: string) {
     try {
       const r = await fetch("api/machine", { method: "POST", headers: { "X-Vramap": "1" }, body: address });
-      return r.ok ? "" : (await r.text()).trim() || String(r.status);
+      return r.ok ? "" : String(r.status);
     } catch { this.offline(); return ""; }
   }
 

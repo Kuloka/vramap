@@ -1,17 +1,18 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { board } from "./board";
-import type { Snapshot } from "./feed";
+import { isDemo, type Snapshot } from "./feed";
 import { Glyph, type GlyphName } from "./Glyph";
-import { colorOf, cpuName, fmt, gb, has, placeOf, ramText, short } from "./gpu";
+import { colorOf, cpuName, fmt, gb, has, isHot, placeOf, problems, ramText, short } from "./gpu";
 import type { Lang, Text } from "./text";
 import type { Reading, State } from "./types";
 
-interface Props { id: string; state: State; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
+interface Props { onModels: () => void; onLog: () => void; id: string; state: State; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
 
 /** The details of one card. The parent gives it a key, so the side is chosen once per opening and stays. */
-export function Panel({ id, state, history, lang, L, onClose }: Props) {
+export function Panel({ id, state, history, lang, L, onClose, onModels, onLog }: Props) {
   const box = useRef<HTMLElement>(null);
-  useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); }, [id]);
+  useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setPanel(true); }, [id]);
+  useLayoutEffect(() => () => board.setPanel(false), []);
 
   const rows: [GlyphName, string, string][] = [], notes: string[] = [];
   const add = (icon: GlyphName, k: string, v: string | false) => { if (v) rows.push([icon, k, v]); };
@@ -27,12 +28,12 @@ export function Panel({ id, state, history, lang, L, onClose }: Props) {
       add("temp", L.temp, unit(g.temp, " °C")); add("load", L.util, unit(g.util, "%"));
       add("hot", L.fan, g.fan === 0 ? L.stopped : unit(g.fan, "%"));
       add("power", L.power, has(g.power) && `${Math.round(g.power)}${has(g.powerLimit) ? ` ${L.of} ${Math.round(g.powerLimit)}` : ""} ${L.W}`);
-      add("clock", L.clock, has(g.clock) && fmt(lang, g.clock) + " MHz");
+      add("clock", L.clock, has(g.clock) && fmt(lang, g.clock) + " " + L.MHz);
       add("mem", L.mem, has(g.memUsed) && has(g.memTotal) && `${gb(lang, g.memUsed)} ${L.of} ${fmt(lang, g.memTotal / 1024)} ${L.GB}`);
-      add("pcie", L.pcie, has(g.width) && `x${g.width}${has(g.widthMax) && g.width < g.widthMax ? ` ${L.of} x${g.widthMax}` : ""}${has(g.gen) ? `, ${L.gen} ${g.gen}` : ""}`);
+      add("pcie", L.pcie, has(g.width) && `${has(g.gen) ? g.gen + ".0 " : ""}x${g.width}${has(g.widthMax) && g.width < g.widthMax ? ` ${L.of} x${g.widthMax}` : ""}`);
       if (d) { add("layers", L.lay, d.layers.replaceAll("-", "–")); add("weights", m?.source === "ollama" ? L.used : L.weights, gb(lang, d.weights) + " " + L.GB); add("kv", L.kv, d.kv > 0 && gb(lang, d.kv) + " " + L.GB); }
       chart = history.get(id) ?? [];
-      notes.push(L.lineNote);
+            notes.push(L.lineNote);
       if (!has(g.fan)) notes.push(L.fanNote);
     }
   } else if (id === "cpu") {
@@ -48,19 +49,28 @@ export function Panel({ id, state, history, lang, L, onClose }: Props) {
     if (m?.source === "ollama") notes.push(L.ollamaNote);
   }
 
+  const { ramUsed, ramTotal } = h, share = g ? has(g.memUsed) && has(g.memTotal) ? g.memUsed / g.memTotal : null : id === "ram" && has(ramUsed) && has(ramTotal) ? ramUsed / ramTotal : null;
+  const seen = chart.filter(has), low = Math.min(...seen), high = Math.max(...seen), pad = Math.max(2, (10 - (high - low)) / 2);
+  const y = (v: number) => (4 + 92 * (high + pad - v) / (high - low + pad * 2)).toFixed(1);
   const close = () => { onClose(); board.node(id).card?.focus(); };
   return (
-    <aside id="panel" ref={box} style={{ "--c": g && colorOf(state, g) } as CSSProperties}>
+    <aside id="panel" ref={box} style={{ "--c": g && (isHot(g) ? "var(--hot)" : colorOf(state, g)) } as CSSProperties}>
       <button id="close" aria-label={L.close} onClick={close}><Glyph name="close" /></button>
       <h2>{title}</h2>
-      <dl>{rows.flatMap(([icon, k, v]) => [<dt key={k}><Glyph name={icon} />{k}</dt>, <dd key={k + "="}>{v}</dd>])}</dl>
+      {g && problems(state, L).filter(p => p.id === id).map(p => <p key={p.text} className={p.hot ? "trouble hot" : "trouble"}><Glyph name="warn" />{p.text}</p>)}
+      <dl>{rows.flatMap(([icon, k, v]) => [<dt key={k}><Glyph name={icon} />{k}</dt>, <dd key={k + "="}>{v}</dd>,
+        icon === "mem" && share !== null && <div key="meter" className="meter"><i style={{ width: `${share * 100}%` }} /></div>])}</dl>
       <div className="notes">
-        {chart.length > 1 && (
-          <svg viewBox="0 0 119 100" preserveAspectRatio="none" role="img" aria-label={L.tempLast}>
-            <polyline points={chart.map((v, i) => has(v) ? `${120 - chart.length + i},${98 - Math.min(100, v) * .96}` : "").join(" ")} />
-          </svg>
+        {seen.length > 1 && (
+          <figure>
+            <figcaption><span>{L.tempLast}</span><span>{low === high ? low : `${low}–${high}`} °C</span></figcaption>
+            <svg viewBox="0 0 119 100" preserveAspectRatio="none" aria-hidden="true">
+              <polyline points={chart.map((v, i) => has(v) ? `${120 - chart.length + i},${y(v)}` : "").join(" ")} />
+            </svg>
+          </figure>
         )}
         {notes.map(t => <p key={t}>{t}</p>)}
+        {id === "model" && <div className="row"><button className="main" onClick={onModels}><Glyph name="layers" />{L.lookInside}</button>{!m && !isDemo && <button onClick={onLog}><Glyph name="log" />{L.log}</button>}</div>}
       </div>
     </aside>
   );

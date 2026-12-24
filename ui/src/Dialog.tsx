@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Glyph } from "./Glyph";
 import type { Text } from "./text";
 
-/** A window over the board. The browser keeps the focus inside, and closes it on Escape. The focus goes back to the button that opened it. */
+/** A window over the board. The browser keeps the focus inside, and closes it on Escape or a click outside. The focus goes back to the button that opened it. */
 export function Dialog({ title, small, L, onClose, children }: { title: string; small?: boolean; L: Text; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = box.current!, from = document.activeElement; d.showModal(); return () => { d.close(); if (from instanceof HTMLElement) from.focus(); }; }, []);
+  useEffect(() => { const d = box.current!, from = document.activeElement; d.showModal(); d.querySelector("h2")!.focus(); return () => { d.close(); if (from instanceof HTMLElement) from.focus(); }; }, []);
   return (
-    <dialog ref={box} className={small ? "small" : ""} aria-label={title} onCancel={e => { e.preventDefault(); onClose(); }}
+    <dialog ref={box} className={small ? "small" : ""} aria-label={title} onPointerDown={e => { if (e.target === box.current) onClose(); }} onCancel={e => { e.preventDefault(); onClose(); }}
       onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); onClose(); } }}>
-      <div className="title"><h2>{title}</h2><button aria-label={L.close} onClick={onClose}><Glyph name="close" /></button></div>
+      <div className="title"><h2 tabIndex={-1}>{title}</h2><button aria-label={L.close} onClick={onClose}><Glyph name="close" /></button></div>
       {children}
     </dialog>
   );

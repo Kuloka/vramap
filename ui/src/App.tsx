@@ -21,7 +21,9 @@ export function App() {
   const [lang, setLang] = useState(firstLang), L = TEXT[lang];
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => feed.start(), []);
@@ -45,41 +47,48 @@ export function App() {
   }, [say]);
 
   useEffect(() => {
-    const over = (e: DragEvent) => e.preventDefault();
-    const drop = (e: DragEvent) => { e.preventDefault(); void send(e.dataTransfer?.files[0]); };
+    let timer: ReturnType<typeof setTimeout>;
+    // There is no reliable "drag ended" event for files, so the hint goes away when "over" stops coming.
+    const over = (e: DragEvent) => { e.preventDefault(); if (!e.dataTransfer?.types.includes("Files")) return; setDragging(true); clearTimeout(timer); timer = setTimeout(() => setDragging(false), 300); };
+    const drop = (e: DragEvent) => { e.preventDefault(); clearTimeout(timer); setDragging(false); void send(e.dataTransfer?.files[0]); };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setSelected(null); };
     addEventListener("dragover", over); addEventListener("drop", drop); addEventListener("keydown", key);
-    return () => { removeEventListener("dragover", over); removeEventListener("drop", drop); removeEventListener("keydown", key); };
+    return () => { clearTimeout(timer); removeEventListener("dragover", over); removeEventListener("drop", drop); removeEventListener("keydown", key); };
   }, [send]);
 
-  let status: string, bad = false;
+  // The problem in the header leads to its card, or to the help about connecting cards.
+  let status: string, bad = false, hot = false, go: (() => void) | null = null, more = 0;
   if (!online) [status, bad] = [L.offline, true];
   else if (!state) status = L.waiting;
   else if (note) status = L[note];
   else if (state.error === "connecting") status = L.connecting;
-  else if (state.error === "ssh-failed") [status, bad] = [`${L.sshFailed}: ${state.detail ?? ""}`, true];
-  else if (!state.gpus.length) [status, bad] = [state.error === "nvidia-smi-failed" ? L.smiBad : L.noSmi, true];
-  else { const all = problems(state, L); [status, bad] = [all[0] || L.allOk, all.length > 0]; }
+  else if (state.error === "ssh-failed") [status, bad, go] = [L.sshFailed, true, () => setDialog("connect")];
+  else if (!state.gpus.length) [status, bad, go] = [state.error === "nvidia-smi-failed" ? L.smiBad : state.error ? L.noSmi : L.none, true, () => setDialog("connect")];
+  else { const all = problems(state, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else status = L.allOk; }
+  useEffect(() => { document.title = bad ? status + ", vramap" : "vramap"; }, [bad, status]);
 
   const open = state && selected && (["cpu", "ram", "model"].includes(selected) || state.gpus.some(g => g.id === selected)) ? selected : null;
 
   return (
-    <>
+    <div className={isDemo ? "" : "live"}>
       <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} />
       <header>
         <h1><Logo />vramap</h1>
-        <div className={bad ? "state bad" : "state"}>
+        <div className={"state" + (bad ? " bad" : "") + (hot ? " hot" : "")}>
           <Glyph name={bad ? "warn" : state ? "ok" : "load"} />
-          <p id="status" aria-live="polite" aria-atomic="true">{(isDemo ? L.sim : state?.machine ? state.machine + ": " : "") + status}</p>
+          <p id="status" aria-live="polite" aria-atomic="true">
+            {isDemo ? L.sim : state?.machine ? state.machine + ": " : ""}
+            {go ? <button onClick={go}>{status}{more > 0 && ` (+${more})`}</button> : status}
+          </p>
         </div>
       </header>
       <div className="bar top">
         <button className="word" id="modelsBtn" aria-label={L.models} title={L.models} onClick={() => setDialog("models")}><Glyph name="layers" /><span>{L.models}</span></button>
         <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
-        {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span></button>}
+        {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span><span className="brief">{L.logShort}</span></button>}
         <span id="langs" role="group" aria-label={L.language}>
           <Glyph name="globe" />
-          {LANGS.map(l => <button key={l.id} lang={l.code} aria-pressed={l.id === lang} onClick={() => pickLang(l.id)}>{l.name}</button>)}
+          {LANGS.map(l => <button key={l.id} lang={l.code} aria-label={l.name} title={l.name} aria-pressed={l.id === lang} onClick={() => pickLang(l.id)}>{l.short}</button>)}
         </span>
         <input type="file" id="logFile" ref={file} accept=".log,.txt,text/plain" hidden onChange={e => { void send(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
@@ -97,12 +106,15 @@ export function App() {
       )}
       <div className="bar right">
         <button id="out" aria-label="-" onClick={() => board.zoom(.8)}><Glyph name="minus" /></button>
-        <button id="fit" onClick={() => board.reset()}><Glyph name="fit" />{L.fit}</button>
+        {moved && <button id="tidy" onClick={() => board.tidy()}><Glyph name="tidy" />{L.tidy}</button>}
+        <button id="fit" onClick={() => board.showAll()}><Glyph name="fit" />{L.fit}</button>
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
-      {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)} />}
-    </>
+      {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
+        onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
+      {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
+    </div>
   );
 }

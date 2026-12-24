@@ -17,7 +17,7 @@ const ICONS = {
 export const Icon = memo(function Icon({ kind, name = "" }: { kind: Kind; name?: string }) {
   const count = kind === "gpu" ? fansOf(name) : 0;
   return (
-    <svg viewBox="0 0 34 20" className="ico" aria-hidden="true">
+    <svg viewBox={kind === "cpu" ? "6 -.5 22 21" : "0 0 34 20"} className={"ico " + kind} aria-hidden="true">
       <path d={ICONS[kind]} />
       {Array.from({ length: count }, (_, i) => {
         const x = 4 + 27 / count * (i + .5);

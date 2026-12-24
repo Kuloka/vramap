@@ -11,6 +11,7 @@ interface Props {
   /** Full card name, decides how many fans the small icon has. */
   model?: string;
   sub: string;
+  title?: string;
   big?: string;
   label: string;
   tone?: string;
@@ -23,8 +24,9 @@ interface Props {
 }
 
 /** A movable card. Its place is not a prop: board.ts writes left and top. */
-export function Card({ id, kind, name, model, sub, big = "", label, tone = "", color, mem, selected, onSelect, children }: Props) {
+export function Card({ id, kind, name, model, sub, title, big = "", label, tone = "", color, mem, selected, onSelect, children }: Props) {
   const node = board.node(id);
+  const done = useRef(false); // the pointer already did what the click would do
   const from = useRef<{ x: number; y: number; nx: number; ny: number; go: boolean } | null>(null);
 
   const keyDown = (e: KeyboardEvent) => {
@@ -49,12 +51,14 @@ export function Card({ id, kind, name, model, sub, big = "", label, tone = "", c
   const up = () => {
     const f = from.current;
     from.current = null;
+    done.current = !!f;
     if (f?.go) board.keep(node); else if (f) onSelect(id);
   };
 
   return (
     <div ref={node.cardRef} className={"card" + (tone && " " + tone) + (selected ? " sel" : "")} style={{ "--c": color } as CSSProperties}
-      tabIndex={0} role="button" aria-label={label}
+      tabIndex={0} role="button" aria-label={label} title={title}
+      onClick={() => { if (!done.current) onSelect(id); done.current = false; }}
       onKeyDown={keyDown} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { from.current = null; }}>
       <svg viewBox="0 0 264 140" aria-hidden="true">{children}</svg>
       <div className="body">
@@ -62,7 +66,7 @@ export function Card({ id, kind, name, model, sub, big = "", label, tone = "", c
         <div className="big">{big}</div>
         <div className="sub">{sub}</div>
       </div>
-      <div className="mem" style={mem === undefined ? undefined : { width: mem + "%" }} />
+      {mem !== undefined && <div className="mem"><i style={{ width: mem + "%" }} /></div>}
     </div>
   );
 }

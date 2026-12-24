@@ -3,7 +3,7 @@ import { Command, Dialog } from "./Dialog";
 import { isDemo } from "./feed";
 import { Glyph } from "./Glyph";
 import { colorOf, fmt, gb, short } from "./gpu";
-import { fileSource, open, type Model, type Source, type Tensor } from "./gguf";
+import { canPreview, fileSource, open, type Model, type Source, type Tensor } from "./gguf";
 import { command, facts, plan } from "./plan";
 import { TYPES } from "./quant";
 import type { Lang, Text } from "./text";
@@ -29,6 +29,7 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
   const [found, setFound] = useState<Found[] | null>(null), [denied, setDenied] = useState(false);
   const [source, setSource] = useState<{ key: string; source: Source } | null>(null), [model, setModel] = useState<Model | null>(null), [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const loaded = (m: Found) => m.from === "ollama" && state?.model?.source === "ollama" && state.model.name.split(" + ").includes(m.name);
 
   useEffect(() => {
     if (isDemo) return setFound([]);
@@ -36,6 +37,12 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
     fetch("api/models", { headers: { "X-Vramap": "1" } }).then(async r => { if (off) return; if (r.ok) setFound(await r.json()); else { setDenied(true); setFound([]); } }, () => { if (!off) setFound([]); });
     return () => { off = true; };
   }, []);
+  // Something useful at once: the model that is loaded now, or else the first one.
+  useEffect(() => {
+    if (source || file || !found?.length) return;
+    const m = found.find(m => loaded(m)) ?? found[0];
+    setSource({ key: m.id, source: serverSource(m) });
+  }, [found]);
   useEffect(() => { if (file) setSource({ key: "file", source: fileSource(file) }); }, [file]);
   useEffect(() => {
     setModel(null); setError("");
@@ -46,17 +53,17 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
   }, [source]);
 
   return (
-    <Dialog title={L.models} L={L} onClose={onClose}>
-      <div className="split">
+    <Dialog title={L.models} small={isDemo && !file} L={L} onClose={onClose}>
+      <div className={isDemo && !file ? "split alone" : "split"}>
         <div className="list">
-          <button className="main file" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button>
+          {(!isDemo || file) && <button className="main file" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button>}
           <input ref={input} id="modelFile" type="file" accept=".gguf" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
           {file && <button aria-pressed={source?.key === "file"} onClick={() => setSource({ key: "file", source: fileSource(file) })}>{file.name}<small>{fmt(lang, file.size / GIB, 1)} {L.GB}</small></button>}
-          {found?.map(m => <button key={m.id} title={m.path} aria-pressed={source?.key === m.id} onClick={() => setSource({ key: m.id, source: serverSource(m) })}>{m.name}<small>{fmt(lang, m.size / GIB, 1)} {L.GB}{m.from === "ollama" ? ", Ollama" : ""}</small></button>)}
+          {found?.map(m => <button key={m.id} title={m.path} aria-pressed={source?.key === m.id} onClick={() => setSource({ key: m.id, source: serverSource(m) })}>{m.name}<small>{fmt(lang, m.size / GIB, 1)} {L.GB}{m.from === "ollama" ? ", Ollama" : ""}{loaded(m) ? ", " + L.loaded : ""}</small></button>)}
           {!isDemo && (found === null ? <p>{L.reading}</p> : denied ? <p>{L.privateOnly}</p> : !found.length && <p>{L.noModels}</p>)}
         </div>
         <div className="scroll">
-          {!source && <section><p>{L.pickModel}</p></section>}
+          {!source && (isDemo || found?.length === 0) && <section className="empty"><Glyph name="layers" /><h3>{L.dropModel}</h3><p>{L.whatSeen}</p><button className="main" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button></section>}
           {error && <section><p className="bad">{L.badFile}: {error}</p></section>}
           {source && !model && !error && <section><p>{L.reading}</p></section>}
           {model && <ModelView key={source?.key + model.source.name} model={model} state={state} lang={lang} L={L} />}
@@ -67,47 +74,54 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
 }
 
 function ModelView({ model, state, lang, L }: { model: Model; state: State | null; lang: Lang; L: Text }) {
-  const [tensor, setTensor] = useState<Tensor | null>(null);
+  // One tensor is open from the start, so the weights are seen without a guess where to press.
+  const [tensor, setTensor] = useState<Tensor | null>(() => { const all = model.tensors.filter(t => /attn_q\.weight$/.test(t.name)); return all[all.length >> 1] ?? model.tensors.find(canPreview) ?? null; });
+  const [tab, setTab] = useState<"fit" | "weights">("weights");
   const f = useMemo(() => facts(model), [model]);
   const types = useMemo(() => [...new Set(model.tensors.map(t => t.type))].sort((a, b) => bits(b) - bits(a)), [model]);
   return (
     <>
-      <section>
+      <section className="top3">
         <h3>{f.title}</h3>
         <dl className="facts">
-          {([[L.arch, f.arch], [L.params, f.params >= 1e9 ? fmt(lang, f.params / 1e9, 1) + " B" : fmt(lang, f.params / 1e6, 0) + " M"], [L.lay, fmt(lang, f.layers)], [L.context, fmt(lang, f.maxContext)],
-            [L.size, `${fmt(lang, model.source.size / GIB, 1)} ${L.GB}`], [L.types, types.map(t => TYPES[t]?.name ?? t).join(", ")]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          {([[L.params, new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }).format(f.params)], [L.size, `${fmt(lang, model.source.size / GIB, 1)} ${L.GB}`], [L.lay, fmt(lang, f.layers)], [L.context, fmt(lang, f.maxContext)],
+            [L.arch, f.arch], [L.types, types.map(t => TYPES[t]?.name ?? t).join(", ")]] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
         </dl>
+        <div className="tabs" role="group" aria-label={f.title}>
+          <button aria-pressed={tab === "weights"} onClick={() => setTab("weights")}><Glyph name="weights" />{L.tabWeights}</button>
+          <button aria-pressed={tab === "fit"} onClick={() => setTab("fit")}><Glyph name="gpu" />{L.tabFit}</button>
+        </div>
       </section>
-      <Fit f={f} model={model} state={state} lang={lang} L={L} />
-      <section>
-        <h3>{L.weightsTitle}</h3>
-        <p>{L.mapHelp}</p>
-        <LayerMap model={model} selected={tensor} onSelect={setTensor} />
-        <div className="legend">{types.map(t => <span key={t}><i style={{ background: shade(t) }} />{TYPES[t]?.name ?? t}</span>)}</div>
-      </section>
-      <section>{tensor ? <Weights key={tensor.name} model={model} tensor={tensor} lang={lang} L={L} /> : <p>{L.pickTensor}</p>}</section>
+      {tab === "fit" ? <Fit f={f} model={model} state={state} lang={lang} L={L} /> : (
+        <>
+          <section>
+            <p>{L.mapHelp}</p>
+            <LayerMap model={model} selected={tensor} onSelect={setTensor} />
+            <div className="legend">{types.map(t => <span key={t}><i style={{ background: shade(t) }} />{TYPES[t]?.name ?? t}</span>)}</div>
+          </section>
+          {tensor && <section><Weights key={tensor.name} model={model} tensor={tensor} lang={lang} L={L} /></section>}
+        </>
+      )}
     </>
   );
 }
 
 function Fit({ f, model, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; state: State | null; lang: Lang; L: Text }) {
   const [context, setContext] = useState(Math.min(8192, f.maxContext || 8192));
-  if (f.parts > 1) return <section><h3>{L.fitTitle}</h3><p>{L.fitSplit}</p></section>;
+  if (f.parts > 1) return <section><p>{L.fitSplit}</p></section>;
   if (!f.layers || !state) return null;
   const p = plan(f, state.gpus, context), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
   return (
     <section>
-      <h3>{L.fitTitle}</h3>
       <div className="row">
-        <span className="plain">{p.onGpu === p.total ? L.fitAll : p.onGpu ? L.fitPart : L.fitNone}. {L.lay}: {p.onGpu} {L.of} {p.total}</span>
+        <span className={"plain verdict"}><Glyph name={p.onGpu === p.total ? "ok" : "warn"} />{p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span>
         <select aria-label={L.context} value={context} onChange={e => setContext(+e.target.value)}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{L.context} {fmt(lang, n)}</option>)}</select>
       </div>
       <div className="fit">
         {p.shares.map(s => [
           <span key={s.gpu.id}>GPU {s.gpu.index} {short(s.gpu.name)}</span>,
-          <div key={s.gpu.id + "m"} className="meter"><i style={{ width: `${s.free ? Math.min(100, s.need / s.free * 100) : 0}%`, background: colorOf(state, s.gpu) }} /></div>,
-          <span key={s.gpu.id + "n"} className="num">{gb(lang, s.need)} {L.of} {gb(lang, s.free)} {L.GB}, {L.layers} {s.layers}</span>,
+          <div key={s.gpu.id + "m"} className="meter"><i style={{ width: `${s.gpu.memUsed! / s.gpu.memTotal! * 100}%`, background: "#55585d" }} /><i style={{ width: `${s.need / s.gpu.memTotal! * 100}%`, background: colorOf(state, s.gpu) }} /></div>,
+          <span key={s.gpu.id + "n"} className="num">{L.busy} {gb(lang, s.gpu.memUsed!)}, {L.model2} {gb(lang, s.need)} {L.of} {fmt(lang, s.gpu.memTotal! / 1024)} {L.GB}</span>,
         ])}
         <span>{L.onCpu}</span><div /><span className="num">{gb(lang, p.cpu)} {L.GB}</span>
       </div>
@@ -137,6 +151,8 @@ const LayerMap = memo(function LayerMap({ model, selected, onSelect }: { model: 
   }, [model]);
   const first = kinds[0]?.[1].values().next().value, focusable = selected && kinds.some(([, r]) => [...r.values()].includes(selected)) ? selected : first;
   const box = useRef<HTMLDivElement>(null);
+  // On a narrow screen the chosen layer may be out of sight.
+  useEffect(() => { const b = box.current!, c = b.querySelector<HTMLElement>("[aria-pressed=true]"); if (c) b.scrollLeft = Math.max(0, c.offsetLeft - b.offsetLeft - b.clientWidth * .6); }, []);
   // One stop for Tab, arrows move inside.
   const key = (e: KeyboardEvent) => {
     const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key], at = (e.target as HTMLElement).dataset.at?.split(",").map(Number);

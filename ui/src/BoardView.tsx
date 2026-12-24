@@ -3,7 +3,7 @@ import { Backdrop } from "./Backdrop";
 import { board } from "./board";
 import { Card, Line } from "./Card";
 import { isDemo } from "./feed";
-import { colorOf, cpuName, gb, has, isHot, isNarrow, isWarm, placeOf, ramText, short } from "./gpu";
+import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short } from "./gpu";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
 import type { Lang, Text } from "./text";
 import type { GPU, State } from "./types";
@@ -57,8 +57,8 @@ export function BoardView(props: Props) {
     <div id="space" ref={space} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <Backdrop />
       <div id="world" ref={board.worldRef}>
-        <svg id="lines" aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
-        <div id="cards">{state && <Cards {...props} state={state} />}</div>
+        <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
+        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}</div>
       </div>
     </div>
   );
@@ -98,16 +98,16 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
         <RamPicture share={share ?? 0} />
       </Card>
       <Card {...common("model")} kind="model" label={L.model} name={m?.name || L.model}
-        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : isDemo ? L.idle : L.noLog}>
+        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : isDemo ? L.idle : L.noModel}>
         <ModelPicture state={state} />
       </Card>
       {state.gpus.map(g => (
-        <Card key={g.id} {...common(g.id)} kind="gpu" model={g.name} name={short(g.name)} color={colorOf(state, g)}
-          tone={g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) ? "warm" : ""}
+        <Card key={g.id} {...common(g.id)} kind="gpu" model={g.name} name={short(g.name)} title={g.name} color={colorOf(state, g)}
+          tone={g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) || isFanDead(g) ? "warm" : ""}
           label={`GPU ${g.index} ${g.name}, ${g.lost ? L.noConn : has(g.temp) ? g.temp + " °C" : L.noSensor}`}
           big={g.lost || !has(g.temp) ? "" : g.temp + "°"}
           sub={g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
-          mem={g.lost || !has(g.memUsed) || !has(g.memTotal) ? 0 : g.memUsed / g.memTotal * 100}>
+          mem={g.lost || !has(g.memUsed) || !has(g.memTotal) ? undefined : g.memUsed / g.memTotal * 100}>
           <GpuPicture gpu={g} fans={board.node(g.id).fanRefs} />
         </Card>
       ))}
