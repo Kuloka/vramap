@@ -111,11 +111,14 @@ export class Demo {
     const p = plan({ arch: "", title: "", params: 0, layers: n, maxContext: 0, parts: 1, output: 0, input: 0, layer: Array<number>(n).fill(m.weights / n), cache: Array<number>(n).fill(m.kv / n / 8192) },
       gpus.map(g => ({ ...g, memUsed: g.memTotal! * .02 })), { context: 8192, all });
     let from = p.total - p.onGpu; // the first layers stay outside when there is no room
+    const left = Math.min(from, n);
     const devices = p.shares.flatMap(s => {
       const count = Math.min(from + s.layers, n) - from, first = from;
       from += s.layers;
       return count > 0 ? [{ device: "CUDA" + s.gpu.index, gpuName: s.gpu.name, gpu: s.gpu.index, layers: `${first}-${first + count - 1}`, weights: m.weights / n * count, kv: m.kv / n * count }] : [];
     });
+    // The log names this part too, see llamalog.go.
+    if (left) devices.push({ device: "CPU", gpuName: "", gpu: -1, layers: `0-${left - 1}`, weights: m.weights / n * left, kv: m.kv / n * left });
     return this.placed = { key, model: { source: "log", name: m.name, layersOnGpu: Math.max(0, p.onGpu - 1), layersTotal: n, devices }, outside: p.cpu };
   }
 

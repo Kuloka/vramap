@@ -43,8 +43,9 @@ test("playground: layers are neither lost nor counted twice, and fit into the ca
     const d = new Demo(); d.n = n; d.edit({ model, all, cards: d.lab.cards.map(c => ({ ...c, kind })) });
     const s = d.step(), m = s.model!, what = [model, kind, all, n].join(" ");
     let next = m.layersTotal - m.layersOnGpu;
-    for (const p of m.devices) { const [a, b] = p.layers.split("-").map(Number); assert.equal(a, next, what); next = b + 1; }
-    if (m.devices.length) assert.equal(next, m.layersTotal, what);
+    assert.ok(Math.abs(m.devices.reduce((a, p) => a + p.weights + p.kv, 0) - MODELS[model].weights - MODELS[model].kv) < 1, what + ": a part of the model is nowhere"); assert.equal(m.devices.some(p => p.gpu < 0), next > 0, what);
+    for (const p of m.devices.filter(p => p.gpu >= 0)) { const [a, b] = p.layers.split("-").map(Number); assert.equal(a, next, what); next = b + 1; }
+    if (m.layersOnGpu) assert.equal(next, m.layersTotal, what);
     for (const g of s.gpus) assert.ok(g.memUsed! <= g.memTotal!, what);
   }
 });
