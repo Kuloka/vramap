@@ -1,0 +1,20 @@
+# A tag like v0.3.0 builds all systems and publishes them.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: sh build.sh "${GITHUB_REF_NAME#v}"
+      - run: cd dist && sha256sum gpuboard-* > SHA256SUMS && gh release create "$GITHUB_REF_NAME" gpuboard-* SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
