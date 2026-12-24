@@ -141,6 +141,7 @@ func (s *server) outside(w http.ResponseWriter, r *http.Request) {
 	if !s.rest.wait(r.Context()) {
 		return
 	}
+	slept := s.engine.asleep() != nil
 	c, err := s.engine.wake(r.Context())
 	if err != nil {
 		if r.Context().Err() == nil {
@@ -152,6 +153,8 @@ func (s *server) outside(w http.ResponseWriter, r *http.Request) {
 	defer s.engine.busy()()
 	s.access.count(1)
 	defer s.access.count(-1)
+	m := s.history.meter(true, slept)
+	defer m.end()
 	to, _ := url.Parse(c.url)
 	(&httputil.ReverseProxy{
 		Transport:     chatHTTP.Transport,
@@ -168,6 +171,9 @@ func (s *server) outside(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(h, "Access-Control-") {
 					a.Header.Del(h)
 				}
+			}
+			if a.StatusCode == http.StatusOK {
+				a.Body = m.tap(a.Body)
 			}
 			return nil
 		},

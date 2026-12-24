@@ -42,6 +42,7 @@ type server struct {
 	access   *access
 	door     *door
 	rest     rest
+	history  *recorder
 }
 
 func (s *server) publish(b []byte) {
@@ -86,6 +87,9 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 		}
 		s.store.saw(st)
 		st.Beside = s.readBeside(beside, st.Machine)
+		phase, problem := s.engine.phase()
+		s.history.add(st, phase, problem)
+		st.Event = s.history.latest()
 		b, _ := json.Marshal(st)
 		s.publish(b)
 		if d := every - time.Since(start); d > 0 {
@@ -204,6 +208,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/engine", s.private(s.engines))
 	mux.HandleFunc("/api/tune", s.private(s.tunes))
 	mux.HandleFunc("/api/setup", s.private(s.setups))
+	mux.HandleFunc("/api/history", s.private(s.histories))
 	mux.HandleFunc("/api/access", s.private(s.accesses))
 	mux.HandleFunc("/v1/", s.outside)
 	mux.HandleFunc("/api/models", s.private(s.listModels))
@@ -250,10 +255,12 @@ func main() {
 	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib, store: openStore(),
 		chats:  []chatServer{{name: "ollama", url: "http://127.0.0.1:11434"}, {name: fmt.Sprintf("127.0.0.1:%d", *llama), url: fmt.Sprintf("http://127.0.0.1:%d", *llama)}},
 		engine: &engine{given: *llamaExe, ollama: ollamaLibs()}, tune: &tuner{}}
+	s.engine.gpus = func() []GPU { return newLocal(s.smi).Read().GPUs }
 	if *demo {
 		s.store = nil
 	} else if s.store.path != "" {
 		s.access = openAccess(filepath.Dir(s.store.path))
+		s.history = openRecorder(filepath.Join(filepath.Dir(s.store.path), "history"))
 		if s.loopback {
 			s.door = &door{port: ta.Port + doorStep}
 			s.door.set(s.access.get() != "", s.behindDoor())
@@ -286,10 +293,18 @@ func main() {
 	go s.collect(*every, &LogFile{path: *logPath}, &Ollama{url: "http://127.0.0.1:11434"})
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	go func() { <-stop; s.tune.stop(); s.engine.stop(); s.store.flush(); os.Exit(0) }()
+	go func() {
+		<-stop
+		s.history.stop()
+		s.tune.stop()
+		s.engine.stop()
+		s.store.flush()
+		os.Exit(0)
+	}()
 	if *child {
 		go func() {
 			_, _ = io.Copy(io.Discard, os.Stdin)
+			s.history.stop()
 			s.tune.stop()
 			s.engine.stop()
 			s.store.flush()

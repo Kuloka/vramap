@@ -36,6 +36,7 @@ export const placeOf = (s: State, g: GPU & { at?: string }) => g.at ? undefined 
 
 // Every card has its own color, used on its line, fans, memory bar and layers. Red and amber stay free for trouble.
 const COLORS = ["#4f9fe6", "#3dbb9a", "#d97fae", "#a9bd4b", "#82cbe8", "#cbb086", "#5f9f5c", "#b58fd0"];
+export const colorAt = (i: number) => COLORS[i % COLORS.length];
 export const colorOf = (s: State, g: GPU) => COLORS[s.gpus.findIndex(x => x.id === g.id) % COLORS.length];
 
 export const ramText = (s: State, L: Text, lang: Lang) => {

@@ -73,7 +73,7 @@ func TestMain(m *testing.M) {
 				speed = 300
 			}
 			calls++
-			fmt.Fprintf(w, `{"choices":[{"message":{"content":"hi"}}],"timings":{"prompt_ms":20,"predicted_per_second":%d}}`, speed+calls%5*4)
+			fmt.Fprintf(w, `{"choices":[{"message":{"content":"hi"}}],"timings":{"prompt_ms":20,"predicted_n":50,"predicted_per_second":%d}}`, speed+calls%5*4)
 		} else if r.URL.Path == "/args" {
 			fmt.Fprint(w, strings.Join(os.Args[1:], " "))
 		} else if r.URL.Path == "/die" {
@@ -149,7 +149,7 @@ func TestEngineTakesFewestCards(t *testing.T) {
 	}
 	same := func(n, free int) (c []cardFree) {
 		for i := 0; i < n; i++ {
-			c = append(c, cardFree{fmt.Sprint("CUDA", i), free})
+			c = append(c, cardFree{name: fmt.Sprint("CUDA", i), free: free})
 		}
 		return c
 	}
@@ -162,8 +162,8 @@ func TestEngineTakesFewestCards(t *testing.T) {
 		{42000, same(8, 7900), "CUDA0 CUDA1 CUDA2 CUDA3 CUDA4 CUDA5 CUDA6", 1024}, // 40 GB and its cache on eight cards of 8 GB
 		{19439, same(8, 2879), "CUDA0 CUDA1 CUDA2 CUDA3 CUDA4 CUDA5 CUDA6 CUDA7", 256},
 		{90000, same(3, 7900), "CUDA0 CUDA1 CUDA2", 512},
-		{18000, []cardFree{{"CUDA0", 7000}, {"CUDA1", 23000}, {"CUDA2", 7000}}, "CUDA1", 1024},
-		{9000, []cardFree{{"CUDA0", 7000}, {"CUDA1", 100}, {"CUDA2", 7000}}, "CUDA0 CUDA2", 1024},
+		{18000, []cardFree{{name: "CUDA0", free: 7000}, {name: "CUDA1", free: 23000}, {name: "CUDA2", free: 7000}}, "CUDA1", 1024},
+		{9000, []cardFree{{name: "CUDA0", free: 7000}, {name: "CUDA1", free: 100}, {name: "CUDA2", free: 7000}}, "CUDA0 CUDA2", 1024},
 	} {
 		if names, spare := layout(x.need, x.cards, &job{}); strings.Join(names.names, " ") != x.names || spare != x.spare {
 			t.Error(x.need, names, spare)

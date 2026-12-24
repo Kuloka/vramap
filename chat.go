@@ -137,8 +137,9 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The page names a server from the list, never an address.
-	url, key := "", ""
+	url, key, slept := "", "", false
 	if q.Server == "vramap" {
+		slept = s.engine.asleep() != nil
 		c, err := s.engine.wake(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusServiceUnavailable)
@@ -167,6 +168,8 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		up.Header.Set("Authorization", "Bearer "+key)
 	}
+	m := s.history.meter(false, slept)
+	defer m.end()
 	a, err := chatHTTP.Do(up)
 	if err != nil {
 		http.Error(w, "no answer from the model server", http.StatusBadGateway)
@@ -189,6 +192,7 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 	for {
 		n, err := a.Body.Read(buf)
 		if n > 0 {
+			_, _ = m.Write(buf[:n])
 			if _, e := w.Write(buf[:n]); e != nil {
 				return
 			}

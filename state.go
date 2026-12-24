@@ -14,6 +14,7 @@ type State struct {
 	Model   *Model  `json:"model"`
 	Asked   int     `json:"asked,omitempty"`  // answers that other programs are getting now, see access.go
 	Asleep  *Asleep `json:"asleep,omitempty"` // a model that vramap has taken out of memory and can bring back
+	Event   *event  `json:"event,omitempty"`  // the last trouble that was written down, see history.go
 	Beside  []State `json:"beside,omitempty"` // more machines on the same board, card IDs start with their address
 }
 

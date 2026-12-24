@@ -17,13 +17,15 @@ export interface Snapshot {
 
 class Feed {
   readonly demo = new Demo();
+  /** The minutes of the simulation before the page was opened. */
+  readonly early: State[] = [];
   private now: Snapshot = { state: null, online: true, history: new Map() };
   private listeners = new Set<() => void>();
 
   constructor() {
     if (!isDemo) return;
     this.demo.read(location.hash.slice(1));
-    for (let i = 0; i < 61; i++) this.accept(this.demo.step());
+    for (let i = 300; i >= 0; i--) { const s = { ...this.demo.step(), time: Date.now() - i * 1000 }; this.early.push(s); if (i < 61) this.accept(s); }
     if (this.demo.lab.wire === "stopped") this.offline();
   }
 
