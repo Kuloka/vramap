@@ -40,7 +40,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
 - `ui/src/types.ts` the same contract as `state.go` (`Model` is in `llamalog.go`), change both together
-- `ui/src/demo.ts` simulation with the same data shape as `/api/events`, `Lab.tsx` the playground over it: cards, troubles, model, source of the readings. `Demo.code` is the server as a link, `Demo.read` takes it back and trusts nothing in it
+- `ui/src/demo.ts` simulation with the same data shape as `/api/events`
 - `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` all languages
 - `ui/src/gguf.ts` reads model files, `quant.ts` unpacks weights, `plan.ts` calculates what fits
 - `ui/src/Models.tsx`, `Weights.tsx`, `Chat.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board, `Float.tsx` a movable window beside the working board

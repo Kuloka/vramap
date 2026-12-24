@@ -135,20 +135,6 @@ const checks = {
     }
     return p;
   },
-  async "playground: build a server, break it, send the link"() {
-    const p = await c.page({ lang: "ru" }), set = (sel, v) => p.eval(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value").set.call(e,${JSON.stringify(v)});e.dispatchEvent(new Event(e.tagName==="INPUT"?"input":"change",{bubbles:true}))})()`);
-    const says = t => p.until(`document.querySelector('#labSays')?.textContent.includes(${JSON.stringify(t)})`), cards = n => p.until(`document.querySelectorAll('.card').length===${n}`);
-    await p.goto(base); await p.click("#connectBtn"); await p.until("document.querySelector('#toLab')"); await p.eval("document.querySelector('#toLab').click()"); await p.until("document.querySelector('.lab')");
-    await says("Всё работает"); await p.click("#labAdd"); await cards(7); await set(".lab li:nth-child(4) .kind", "h100"); await p.until(text("#cards") + ".includes('H100')");
-    await set(".lab li:nth-child(2) .trouble", "narrow"); await says("райзер"); await set(".lab li:nth-child(1) .trouble", "lost"); await says("GPU 0"); await p.until(text("#labFit") + ".includes('остановилась')");
-    await p.click(".says"); await p.until("document.querySelector('#panel')"); assert.equal(await p.eval("(()=>{const a=document.querySelector('#panel').getBoundingClientRect(),b=document.querySelector('.float').getBoundingClientRect();return a.right<=b.left})()"), true, "the details lie under the playground"); await p.click("#close");
-    await p.click(".lab li:nth-child(1) button"); await cards(6); await set("#labModel", "120b"); await set("#labRoom", "48"); await p.until("document.querySelector('.card.warm')");
-    await p.click("#labTwo"); await cards(9); const link = await p.eval("location.href"); await p.click("#labTwo"); await cards(6);
-    for (const [wire, t] of [["cut", "SSH"], ["driver", "не отвечает"], ["missing", "nvidia-smi"], ["stopped", "vramap"], ["here", "GPU"]]) { await set("#labWire", wire); await says(t); }
-    const q = await c.page({ lang: "en" }); await q.goto(link); await q.until("document.querySelector('.lab')"); assert.equal(await q.eval("document.querySelectorAll('.card').length"), 9); assert.equal(await q.eval("location.href"), link); assert.deepEqual(q.errors, []);
-    await p.click("#labReset"); await cards(6); await p.goto(base); await p.until("document.querySelector('.card')"); assert.equal(await p.eval("!!document.querySelector('#labBtn')"), false);
-    return p;
-  },
   async "languages change and stay after a reload"() {
     const p = await c.page(); await p.goto(base + "?demo");
     for (const [name, code, word] of [["中文", "zh-CN", "模型"], ["Русский", "ru", "Модели"], ["English", "en", "Models"], ["Русский", "ru", "Модели"]]) { await p.click(`[aria-label="${name}"]`); await p.until(`document.documentElement.lang===${JSON.stringify(code)}&&${text("#modelsBtn")}.includes(${JSON.stringify(word)})`); }
@@ -286,7 +272,6 @@ const checks = {
     const out = "[...document.querySelectorAll('header,.bar,.word,#demo,dialog,dialog section')].filter(e=>e.checkVisibility()).map(e=>e.getBoundingClientRect()).filter(r=>r.left<-1||r.right>376).length";
     assert.equal(await p.eval(out), 0);
     assert.ok(await p.eval("[...document.querySelectorAll('.card .name')].every(e=>parseFloat(getComputedStyle(e).fontSize)*new DOMMatrix(getComputedStyle(document.querySelector('#world')).transform).a>=11)"), "names are too small to read");
-    await p.click("#labBtn"); await p.until("document.querySelector('.lab')"); assert.equal(await p.eval(out.replace("header,", ".float,.lab *,header,")), 0); await p.click(".float .title button"); await p.until("!document.querySelector('.lab')");
     await p.click("#connectBtn"); await p.until("document.querySelector('dialog')"); assert.equal(await p.eval(out), 0);
     return p;
   },

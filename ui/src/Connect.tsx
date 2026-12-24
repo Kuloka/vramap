@@ -28,7 +28,7 @@ export function Connect({ state, lang, L, onApi, onClose }: { state: State | nul
   return (
     <Dialog small title={L.connectTitle} L={L} onClose={onClose}>
       <div className="scroll">
-        {isDemo && <section><p className="plain">{L.demoConnect}</p>{!window.VRAMAP_DEMO && <p><a href="./">{L.back}</a></p>}</section>}
+        {isDemo && <section><p className="plain">{L.demoConnect}</p></section>}
         {!isDemo && <section><h3>{L.api}</h3><p>{L.apiWhat}</p><div className="row"><button className="main" id="toApi" onClick={onApi}><Glyph name="link" />{L.apiHow}</button></div></section>}
         <section>
           <h3>{L.thisPc}</h3>
@@ -38,7 +38,6 @@ export function Connect({ state, lang, L, onApi, onClose }: { state: State | nul
             <p>{L.steps}</p>
             <p>{L.check}</p>
             <Command text="nvidia-smi -L" L={L} />
-            {!isDemo && <p><a id="toLab" href="?demo#lab">{L.labTry}</a></p>}
           </details>
         </section>
         <section>

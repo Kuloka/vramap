@@ -24,9 +24,7 @@ class Feed {
 
   constructor() {
     if (!isDemo) return;
-    this.demo.read(location.hash.slice(1));
     for (let i = 300; i >= 0; i--) { const s = { ...this.demo.step(), time: Date.now() - i * 1000 }; this.early.push(s); if (i < 61) this.accept(s); }
-    if (this.demo.lab.wire === "stopped") this.offline();
     if (location.hash === "#tour") { this.demo.scene = "idle"; for (let i = 0; i < 12; i++) this.accept(this.demo.step()); }
   }
 
@@ -43,7 +41,7 @@ class Feed {
   }
 
   /** One second of the simulation. */
-  private tick = () => { const s = this.demo.step(); if (this.demo.lab.wire === "stopped") this.offline(); else this.accept(s); };
+  private tick = () => this.accept(this.demo.step());
 
   // Both are passed to useSyncExternalStore, so they are bound.
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
@@ -53,10 +51,7 @@ class Feed {
   start() {
     if (isDemo) {
       const timer = setInterval(this.tick, 1000), end = this.tour();
-      // A link to another server can be pasted into the same tab.
-      const linked = () => { if (location.hash.slice(1) !== this.demo.code && this.demo.read(location.hash.slice(1))) this.tick(); };
-      addEventListener("hashchange", linked);
-      return () => { clearInterval(timer); end(); removeEventListener("hashchange", linked); };
+      return () => { clearInterval(timer); end(); };
     }
     const es = new EventSource("api/events");
     es.onmessage = e => this.accept(JSON.parse(e.data) as State);
@@ -64,14 +59,8 @@ class Feed {
     return () => es.close();
   }
 
-  /** Changes the simulated server. The address of the page follows, so it can be copied at any time. */
-  lab(change: (d: Demo) => void) {
-    change(this.demo);
-    try { history.replaceState(null, "", "#" + this.demo.code); } catch { /* the page is shown inside another one that forbids it */ }
-    this.tick();
-  }
-  setScene(scene: Scene) { this.lab(d => { d.scene = scene; }); }
-  addCards(n: number) { this.lab(d => { d.n += n; }); }
+  setScene(scene: Scene) { this.demo.scene = scene; this.tick(); }
+  addCards(n: number) { this.demo.n += n; this.tick(); }
 
   /** Shows another machine over SSH, or this one for "". Returns "", or the HTTP status: 400 is a bad address. */
   async setMachine(address: string) {
@@ -88,7 +77,6 @@ class Feed {
   }
   /** Puts a machine beside the main one, or takes it off the board. */
   async beside(address: string, on: boolean) {
-    if (isDemo) { this.lab(d => d.edit({ two: on })); return true; }
     try { return (await fetch("api/beside", { method: on ? "POST" : "DELETE", headers: { "X-Vramap": "1" }, body: address })).ok; } catch { this.offline(); return false; }
   }
   async forget(address: string) { try { await fetch("api/machine", { method: "DELETE", headers: { "X-Vramap": "1" }, body: address }); } catch { this.offline(); } }

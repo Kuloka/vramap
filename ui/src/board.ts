@@ -351,7 +351,7 @@ export class Board {
   }
 
   /** True when the panel on the right would cover the card, it opens on the left then. */
-  onRight(id: string) { return !!this.rooms.chat || !!this.rooms.lab || (this.touched || innerWidth <= 1240) && this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
+  onRight(id: string) { return !!this.rooms.chat || (this.touched || innerWidth <= 1240) && this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
 
   private paint() {
     this.dirty = false;
