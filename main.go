@@ -33,6 +33,7 @@ type server struct {
 	uploaded *Model
 	loopback bool
 	src      source
+	beside   []*remote
 	smi      string
 	ssh      string // path of the ssh program
 	models   *library
@@ -56,7 +57,7 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 	for {
 		start := time.Now()
 		s.mu.Lock()
-		m, src := s.uploaded, s.src
+		m, src, beside := s.uploaded, s.src, s.beside
 		s.mu.Unlock()
 		st := src.Read()
 		st.Time, st.Version = start.UnixMilli(), version
@@ -69,6 +70,7 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 			st.Model = ol.Read(st.GPUs)
 		}
 		s.store.saw(st)
+		st.Beside = s.readBeside(beside, st.Machine)
 		b, _ := json.Marshal(st)
 		s.publish(b)
 		if d := every - time.Since(start); d > 0 {
@@ -180,6 +182,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/log", s.uploadLog)
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vramap ", version) })
 	mux.HandleFunc("/api/machine", s.private(s.machine))
+	mux.HandleFunc("/api/beside", s.private(s.besides))
 	mux.HandleFunc("/api/settings", s.private(s.settings))
 	mux.HandleFunc("/api/chat", s.private(s.chat))
 	mux.HandleFunc("/api/model", s.private(s.setModel))
@@ -269,6 +272,9 @@ func main() {
 	}
 	if s.src, err = s.open(*sshTo); err != nil {
 		log.Fatal(err)
+	}
+	for _, a := range s.store.beside() {
+		_ = s.putBeside(a)
 	}
 	host := ta.IP.String()
 	if ta.IP.IsUnspecified() {

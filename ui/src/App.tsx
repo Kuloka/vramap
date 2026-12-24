@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { board } from "./board";
 import { BoardView } from "./BoardView";
 import { Chat } from "./Chat";
 import { Connect } from "./Connect";
 import { SCENES } from "./demo";
-import { feed, isDemo } from "./feed";
+import { feed, isDemo, type Known } from "./feed";
 import { Glyph, Logo } from "./Glyph";
-import { oldSince, problems, when } from "./gpu";
+import { oldSince, problems, when, whole } from "./gpu";
 import { Menu } from "./Menu";
 import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
@@ -22,6 +22,7 @@ function firstLang(): Lang {
 
 export function App() {
   const { state, online, history } = useSyncExternalStore(feed.subscribe, feed.snapshot);
+  const full = useMemo(() => state && whole(state, online), [state, online]), [known, setKnown] = useState<Known["computers"]>([]);
   const [lang, setLang] = useState(firstLang), L = TEXT[lang];
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
@@ -70,13 +71,13 @@ export function App() {
   else if (note) status = L[note];
   else if (state.error === "connecting") status = L.connecting + was;
   else if (state.error === "ssh-failed") [status, bad, go] = [L.sshFailed + was, true, () => setDialog("connect")];
-  else if (!state.gpus.length) [status, bad, go] = [state.error === "nvidia-smi-failed" ? L.smiBad : state.error ? L.noSmi : L.none, true, () => setDialog("connect")];
-  else { const all = problems(state, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else status = L.allOk; }
+  else if (!full!.gpus.length) [status, bad, go] = [state.error === "nvidia-smi-failed" ? L.smiBad : state.error ? L.noSmi : L.none, true, () => setDialog("connect")];
+  else { const all = problems(full!, L); if (all[0]) { const p = all[0]; [status, bad, hot, go, more] = [p.text, true, p.hot, () => setSelected(p.id), all.length - 1]; } else status = L.allOk; }
   useEffect(() => { document.title = bad ? status + ", vramap" : "vramap"; }, [bad, status]);
 
-  const open = state && selected && (["cpu", "ram", "model"].includes(selected) || state.gpus.some(g => g.id === selected)) ? selected : null;
+  const open = full && selected && (["ram", "model"].includes(selected) || [...full.mains, ...full.gpus].some(g => g.id === selected)) ? selected : null;
 
-  const openMenu = (x: number, y: number, target: Target) => { void talk.find(); setMenu({ x, y, target }); };
+  const openMenu = (x: number, y: number, target: Target) => { void talk.find(); if (!isDemo) void feed.machines().then(k => setKnown(k.computers)); setMenu({ x, y, target }); };
   const rightClick = (e: MouseEvent) => {
     const at = e.target as Element, card = at.closest<HTMLElement>(".card"), said = at.closest<HTMLElement>("[data-i]");
     // Fields and selected text keep the menu of the browser with its Copy and Paste.
@@ -84,11 +85,11 @@ export function App() {
     const target: Target | null = card ? { on: card.classList.contains("extra") ? "extra" : "card", id: card.dataset.id! } : said ? { on: "message", i: Number(said.dataset.i) } : at.closest(".float") ? { on: "chat" } : at.closest("#space") ? { on: "board" } : null;
     if (target) { e.preventDefault(); openMenu(e.clientX, e.clientY, target); }
   };
-  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click() };
+  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click(), connect: () => setDialog("connect"), known: known.map(k => k.address), whole: full };
 
   return (
     <div className={isDemo ? "" : "live"} onContextMenu={rightClick}>
-      <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} onMenu={openMenu} />
+      <BoardView state={full} lang={lang} L={L} selected={selected} onSelect={select} onMenu={openMenu} />
       <header>
         <h1><Logo />vramap</h1>
         <div className={"state" + (bad ? " bad" : "") + (hot ? " hot" : "")}>
@@ -132,7 +133,7 @@ export function App() {
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
       {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
-      {state && open && <Panel key={open + lang} id={open} state={state} history={history} old={old} lang={lang} L={L} onClose={() => setSelected(null)}
+      {full && open && <Panel key={open + lang} id={open} state={full} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
         onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
       {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
     </div>

@@ -201,6 +201,24 @@ const checks = {
       return p;
     } finally { second.kill(); }
   },
+  async "two motherboards: pull a line, drop it on nothing, keyboard, after a reload"() {
+    const p = await c.page(), local = "GPU-a", far = "u@h|GPU-a";
+    await p.s("Page.addScriptToEvaluateOnNewDocument", { source: `window.EventSource=class{constructor(){const card=(id,temp)=>({id,index:0,name:"NVIDIA GeForce RTX 3090",temp,util:9,fan:9,memUsed:1,memTotal:9,lost:false});
+      window.tell=error=>this.onmessage({data:JSON.stringify({time:Date.now(),version:"x",machine:"",host:{cpu:"First CPU",cpuUtil:5},gpus:[card("GPU-a",50)],model:null,beside:[{time:0,version:"",machine:"u@h",host:{cpu:"Second CPU",cpuUtil:7},gpus:[card("u@h|GPU-a",95)],model:null,...(error&&{error,seen:Date.now()-9e6})}]})});setTimeout(tell,50)}close(){}}` });
+    const m = (type, x, y, buttons = 0) => p.s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 }), mid = s => p.eval(`(()=>{const r=document.querySelector('${s}').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`);
+    const pull = async (id, x, y) => { const [a, b] = await p.eval(`(()=>{const e=document.querySelector('[data-line="${id}"]'),q=e.getPointAtLength(e.getTotalLength()*.25).matrixTransform(e.getScreenCTM());return[q.x,q.y]})()`); await m("mouseMoved", a, b); await m("mousePressed", a, b, 1); for (let i = 1; i <= 6; i++) await m("mouseMoved", a + (x - a) * i / 6, b + (y - b) * i / 6, 1); await sleep(60); const over = await p.eval("document.querySelector('[data-over]')?.dataset.id"); await m("mouseReleased", x, y); return over; };
+    // The end of a line must touch the edge of the card it belongs to.
+    const touches = async (id, card) => { await sleep(150); assert.ok(await p.eval(`(()=>{const e=document.querySelector('[data-line="${id}"]'),q=e.getPointAtLength(0).matrixTransform(e.getScreenCTM()),r=document.querySelector('[data-id="${card}"]').getBoundingClientRect();return q.x>r.left-3&&q.x<r.right+3&&q.y>r.top-3&&q.y<r.bottom+3})()`), id + " is not on " + card); };
+    await p.goto(base); await p.until(`document.querySelector('[data-line="${far}"]')`); await sleep(900); await touches(local, "cpu"); await touches(far, "cpu u@h");
+    assert.match(await p.eval(text("#status")), /^u@h: /, "a hot card of the second machine is not named");
+    assert.equal(await pull(local, ...await mid('[data-id="cpu u@h"]')), "cpu u@h"); await touches(local, "cpu u@h"); await p.until("document.querySelector('#lines').textContent.includes('by hand')");
+    await pull(local, 60, 800); await p.until("document.querySelector('#menu')"); await touches(local, "cpu u@h"); await p.click("text:Only a drawing"); await p.until("document.querySelector('.extra input')"); await sleep(700); const drawn = await p.eval("document.querySelector('.extra').dataset.id"); await touches(local, drawn);
+    await p.goto(base); await p.until("document.querySelector('.extra')"); await sleep(900); await touches(local, drawn);
+    await p.click(`[data-id="${local}"]`); await p.until(text("#panel") + ".includes('only a cable can')"); await p.key("Escape");
+    await p.eval(`(()=>{const e=document.querySelector('[data-id="${local}"]');e.focus();e.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:500,clientY:300}))})()`); await p.until("document.querySelector('#menu')"); await p.key("ArrowDown"); await p.key("ArrowRight"); await p.until("document.querySelector('#menu .up')"); await p.key("ArrowDown"); await p.key("Enter"); await touches(local, "cpu");
+    await p.eval("document.querySelector('.extra .bar2 button').click()"); await p.eval("tell('ssh-failed')"); await p.until("document.querySelectorAll('.card.old').length===2"); assert.equal(await p.eval("document.querySelectorAll('.hot').length"), 0); assert.match(await p.eval(text("#status")), /u@h: No connection/);
+    return p;
+  },
   async "landing page in three languages"() {
     const p = await c.page(); await p.goto(`http://127.0.0.1:${site.address().port}/`);
     for (const l of ["zh", "ru", "en"]) { await p.click(`[data-lang=${l}]`); assert.equal(await p.eval("[...document.querySelectorAll('[data-t]')].filter(e=>!e.textContent||e.textContent==='undefined').length"), 0); assert.ok(await p.eval("document.documentElement.scrollWidth<=innerWidth")); }

@@ -15,6 +15,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #lines .hot path:not(.run){stroke:var(--hot)}#lines .narrow path:not(.run){stroke:var(--warn)}
 #lines text{font:400 14px Golos,"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif;fill:var(--mute);text-anchor:middle;dominant-baseline:central;stroke:var(--bg);stroke-width:14;stroke-linejoin:round;paint-order:stroke}
 #lines .hot text{fill:var(--hot)}#lines .narrow text{fill:var(--warn)}
+#lines .hit{stroke:transparent;stroke-width:22;pointer-events:stroke;cursor:grab;touch-action:none}#lines .hit:hover{stroke:#ffffff12}#lines .hit[data-held]{cursor:grabbing;stroke:transparent}
+.card[data-over]{outline:2px solid var(--text);outline-offset:2px}.in>p{margin:10px 0 0;color:var(--mute);font-size:14px}.in>input[type=text]{flex:none;width:100%}
 .card{position:absolute;width:264px;height:208px;background:var(--card);border-radius:3px;cursor:pointer;overflow:hidden;outline:1px solid var(--edge);touch-action:none}
 .card.sel{outline-color:var(--c,#8b8e94)}
 .card:focus-visible,button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
@@ -61,7 +63,7 @@ dialog section{padding:18px 20px;border-bottom:1px solid var(--edge)}dialog sect
 .scroll{overflow:auto;min-height:0}
 code{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:4px 4px 4px 12px;background:var(--card);border:1px solid var(--edge);border-radius:3px;font:13px/1.5 Consolas,Menlo,"DejaVu Sans Mono",monospace;min-height:42px}
 code span{flex:1;min-width:0;overflow-wrap:anywhere;user-select:all}
-.old .card:not(.extra),.old #lines{filter:grayscale(1);opacity:.6}.path{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.card.old,#lines .old{filter:grayscale(1);opacity:.6}.path{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .known{list-style:none;margin:0 0 10px;padding:0}.known li{display:flex;gap:4px;align-items:stretch;border-top:1px solid var(--edge)}.known li:last-child{border-bottom:1px solid var(--edge)}.known button:first-child{flex:1;min-width:0;display:block;text-align:left;white-space:normal;border-radius:0;padding:8px 10px;color:var(--text);overflow-wrap:anywhere}.known small{display:block;color:var(--mute);font-size:13px}
 .row{display:flex;gap:8px;align-items:center;margin:0 0 10px;flex-wrap:wrap}
 input[type=text],select{font:inherit;font-size:14px;color:var(--text);background:var(--card);border:1px solid var(--edge);border-radius:3px;padding:7px 10px;min-height:36px}

@@ -33,3 +33,25 @@ export function useDrag(node: BoardNode, tap?: () => void) {
     onPointerCancel: () => { drop(); },
   };
 }
+
+/** Takes a line off its motherboard. Dropped on another one it stays there, dropped on nothing it calls loose. */
+export function usePull(node: BoardNode, tap: () => void, loose: (x: number, y: number) => void) {
+  const from = useRef<{ x: number; y: number; go: boolean } | null>(null);
+  const end = () => { const f = from.current; from.current = null; if (node.hit) delete node.hit.dataset.held; return f; };
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.button) return;
+      e.stopPropagation();
+      from.current = { x: e.clientX, y: e.clientY, go: false };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const f = from.current;
+      if (!f || (!f.go && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 5)) return;
+      f.go = true; node.hit!.dataset.held = "";
+      board.hold(node, e.clientX, e.clientY);
+    },
+    onPointerUp: (e: PointerEvent) => { const f = end(); if (f?.go) { if (!board.drop()) loose(e.clientX, e.clientY); } else if (f) tap(); },
+    onPointerCancel: () => { if (end()?.go) board.drop(true); },
+  };
+}

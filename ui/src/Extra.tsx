@@ -23,6 +23,12 @@ function Shell({ id, title, L, children }: { id: string; title: string; L: Text;
 }
 
 export function ExtraCard({ extra, lang, L, onMenu }: { extra: Extra; lang: Lang; L: Text; onMenu: (x: number, y: number, target: Target) => void }) {
+  if (extra.kind === "board") return (
+    <Shell id={extra.id} title={L.mainboard} L={L}>
+      <input type="text" value={extra.text} maxLength={60} placeholder={L.boardName} aria-label={L.boardName} onChange={e => extras.write(extra.id, e.target.value)} />
+      <p>{L.boardNote}</p>
+    </Shell>
+  );
   return extra.kind === "note"
     ? <Shell id={extra.id} title={L.note} L={L}><textarea value={extra.text} placeholder={L.noteHint} aria-label={L.note} onChange={e => extras.write(extra.id, e.target.value)} /></Shell>
     : <Remote id={extra.id} lang={lang} L={L} onMenu={onMenu} />;

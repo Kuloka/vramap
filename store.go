@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -24,6 +25,7 @@ type store struct {
 	data  struct {
 		Current   string            `json:"current"` // opened at the next start, "" is this computer
 		Computers []computer        `json:"computers"`
+		Beside    []string          `json:"beside"` // shown on the same board next to the current one
 		Page      map[string]string `json:"page"`
 	}
 }
@@ -42,9 +44,10 @@ func openStore() *store {
 	b, err := os.ReadFile(s.path)
 	if err == nil && json.Unmarshal(b, &s.data) != nil {
 		_ = os.Rename(s.path, s.path+".bad") // broken by hand or by a full disk: kept for the user, not overwritten
-		s.data.Current, s.data.Computers, s.data.Page = "", nil, nil
+		s.data.Current, s.data.Computers, s.data.Beside, s.data.Page = "", nil, nil, nil
 	}
 	s.data.Computers = slices.DeleteFunc(s.data.Computers, func(c computer) bool { return !reAddress.MatchString(c.Address) })
+	s.data.Beside = slices.DeleteFunc(s.data.Beside, func(a string) bool { return !reAddress.MatchString(a) })
 	if s.find(s.data.Current) < 0 {
 		s.data.Current = ""
 	}
@@ -106,7 +109,7 @@ func (s *store) saw(st State) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.want != st.Machine { // the board was switched a moment ago
+	if s.want != st.Machine && !slices.Contains(s.data.Beside, st.Machine) { // the board was switched a moment ago
 		return
 	}
 	st.Model = nil
@@ -114,7 +117,9 @@ func (s *store) saw(st State) {
 	i := s.find(st.Machine)
 	if i < 0 {
 		s.data.Computers = append(s.data.Computers, c)
-		s.data.Current = st.Machine
+		if s.want == st.Machine {
+			s.data.Current = st.Machine
+		}
 	} else {
 		s.data.Computers[i] = c
 	}
@@ -132,6 +137,7 @@ func (s *store) forget(address string) {
 	if i := s.find(address); i >= 0 {
 		s.data.Computers = slices.Delete(s.data.Computers, i, i+1)
 	}
+	s.data.Beside = slices.DeleteFunc(s.data.Beside, func(a string) bool { return a == address })
 	if s.data.Current == address {
 		s.data.Current = ""
 	}
@@ -139,6 +145,34 @@ func (s *store) forget(address string) {
 		s.want = ""
 	}
 	s.save()
+}
+
+// setBeside adds a machine to the board or takes it off, and returns its last reading.
+func (s *store) setBeside(address string, on bool) *computer {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Beside = slices.DeleteFunc(s.data.Beside, func(a string) bool { return a == address })
+	if on {
+		s.data.Beside = append(s.data.Beside, address)
+	}
+	s.save()
+	if i := s.find(address); i >= 0 {
+		c := s.data.Computers[i]
+		return &c
+	}
+	return nil
+}
+
+func (s *store) beside() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.data.Beside)
 }
 
 func (s *store) flush() {
@@ -174,6 +208,78 @@ func (s *store) list() (string, []known) {
 		out = append(out, k)
 	}
 	return s.path, out
+}
+
+const maxBeside = 7
+
+var errTooMany = errors.New("too many machines on one board")
+
+// putBeside starts reading one more machine for the same board.
+func (s *server) putBeside(address string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if slices.ContainsFunc(s.beside, func(r *remote) bool { return r.address == address }) {
+		return nil
+	}
+	if !reAddress.MatchString(address) {
+		return errBadAddress
+	}
+	if len(s.beside) >= maxBeside {
+		return errTooMany
+	}
+	r, err := newRemote(s.ssh, address, s.store.setBeside(address, true))
+	if err == nil {
+		s.beside = append(slices.Clone(s.beside), r) // collect may be going through the old list
+	}
+	return err
+}
+
+func (s *server) takeOff(address string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.store.setBeside(address, false)
+	s.beside = slices.DeleteFunc(slices.Clone(s.beside), func(r *remote) bool {
+		if r.address == address {
+			r.Close()
+		}
+		return r.address == address
+	})
+}
+
+// readBeside reads the other machines of the board. The same card can be in two lists, so the IDs get the address.
+func (s *server) readBeside(l []*remote, current string) (out []State) {
+	for _, r := range l {
+		if r.address == current {
+			continue
+		}
+		st := r.Read()
+		s.store.saw(st)
+		st.GPUs = slices.Clone(st.GPUs)
+		for i := range st.GPUs {
+			st.GPUs[i].ID = r.address + "|" + st.GPUs[i].ID
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// besides is POST with an address to put a machine beside the current one, DELETE to take it off.
+func (s *server) besides(w http.ResponseWriter, r *http.Request) {
+	b, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024))
+	address := strings.TrimSpace(string(b))
+	switch r.Method {
+	case http.MethodPost:
+		if err := s.putBeside(address); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	case http.MethodDelete:
+		s.takeOff(address)
+	default:
+		http.Error(w, "use POST or DELETE", http.StatusMethodNotAllowed)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 var reSetting = regexp.MustCompile(`^[A-Za-z]{1,20}$`)
@@ -225,6 +331,7 @@ func (s *server) machine(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodPost:
 	case http.MethodDelete:
+		s.takeOff(address)
 		s.store.forget(address)
 		s.mu.Lock()
 		on, shown := s.src.(*remote)

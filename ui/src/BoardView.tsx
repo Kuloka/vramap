@@ -1,19 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { Backdrop } from "./Backdrop";
 import { board } from "./board";
-import { Card, Line } from "./Card";
+import { Card, Grip, Line } from "./Card";
 import { ExtraCard } from "./Extra";
 import { extras } from "./extras";
 import { isDemo } from "./feed";
-import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, oldSince, placeOf, ramText, short, when } from "./gpu";
+import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short, when, type Shown, type Whole } from "./gpu";
 import type { Target } from "./menus";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
 import type { Lang, Text } from "./text";
-import type { GPU, State } from "./types";
 
 interface Props {
-  state: State | null;
-  online: boolean;
+  state: Whole | null;
   lang: Lang;
   L: Text;
   selected: string | null;
@@ -22,13 +20,13 @@ interface Props {
 }
 
 export function BoardView(props: Props) {
-  const { state, online } = props;
+  const { state } = props;
   const space = useRef<HTMLDivElement>(null), fingers = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
 
   const machine = state?.machine ?? "", all = useSyncExternalStore(extras.subscribe, extras.snapshot), more = useMemo(() => all.filter(e => (e.at ?? "") === machine), [all, machine]);
-  const old = oldSince(state, online);
+  const old = state?.mains[0].old;
   // Before the browser paints, so new cards never flash in the corner.
-  useLayoutEffect(() => { if (state) { board.sync(state.gpus, !old, machine); board.setExtras(more.map(e => e.id)); } }, [state, old, more, machine]);
+  useLayoutEffect(() => { if (state) { board.sync(state.gpus, state.mains, machine); board.setExtras(more.map(e => e.id)); } }, [state, more, machine]);
   useEffect(() => board.start(), []);
   useEffect(() => {
     // React adds wheel listeners as passive, and a passive one cannot stop the page from zooming.
@@ -71,11 +69,12 @@ export function BoardView(props: Props) {
   );
 }
 
-type Ready = Props & { state: State };
+type Ready = Props & { state: Whole };
 
-function Lines({ state, online, lang, L }: Ready) {
-  const old = oldSince(state, online);
-  const text = (g: GPU) => {
+function Lines({ state, lang, L, onSelect, onMenu }: Ready) {
+  useSyncExternalStore(board.subscribe, board.allLinks);
+  const loose = (id: string, x: number, y: number) => onMenu(x, y, { on: "line", id });
+  const text = (g: Shown) => {
     const d = placeOf(state, g);
     if (g.lost) return L.noConn;
     if (isNarrow(g)) return `x${g.width} ${L.of} x${g.widthMax}`;
@@ -84,39 +83,42 @@ function Lines({ state, online, lang, L }: Ready) {
   };
   return (
     <>
-      <Line id="ram" />
-      <Line id="model" />
-      {state.gpus.map(g => <Line key={g.id} id={g.id} color={colorOf(state, g)} text={text(g)}
-        tone={old ? "" : g.lost ? "lost" : isHot(g) ? "hot" : isNarrow(g) ? "narrow" : ""} />)}
+      <Line id="ram" tone={state.mains[0].old ? "old" : ""} />
+      <Line id="model" tone={state.mains[0].old ? "old" : ""} />
+      {state.gpus.map(g => <Line key={g.id} id={g.id} color={colorOf(state, g)} text={[text(g), board.hostOf(g) !== g.home && L.byHand].filter(Boolean).join(", ")}
+        tone={g.old ? "old" : g.lost ? "lost" : isHot(g) ? "hot" : isNarrow(g) ? "narrow" : ""} />)}
+      {state.gpus.map(g => <Grip key={g.id} id={g.id} title={L.lineHint} onSelect={onSelect} onLoose={loose} />)}
     </>
   );
 }
 
-function Cards({ state, online, lang, L, selected, onSelect }: Ready) {
+function Cards({ state, lang, L, selected, onSelect }: Ready) {
+  const { model: m, host: h, mains } = state;
   // Old numbers stay on the board, but every card says from when they are.
-  const old = oldSince(state, online), was = old ? L.wasAt.replace("{t}", when(lang, old)) : "";
-  const { host: h, model: m } = state;
+  const from = (old: number) => old ? L.wasAt.replace("{t}", when(lang, old)) : "", old = mains[0].old, was = from(old), dim = old ? "old" : "";
   const share = has(h.ramTotal) && has(h.ramUsed) ? h.ramUsed / h.ramTotal : null;
   const common = (id: string) => ({ id, selected: selected === id, onSelect });
   return (
     <>
-      <Card {...common("cpu")} kind="cpu" label={L.server} name={cpuName(h.cpu)}
-        sub={was ? was : has(h.cpuUtil) ? `${L.load} ${Math.round(h.cpuUtil)}%` : L.server} big={has(h.cpuTemp) ? Math.round(h.cpuTemp) + "°" : ""}>
-        <CpuPicture util={h.cpuUtil ?? 0} />
-      </Card>
-      <Card {...common("ram")} kind="ram" label={L.ram} name={L.ram} sub={was || ramText(state, L, lang)} big={share === null ? "" : Math.round(share * 100) + "%"}>
+      {mains.map(({ id, at, host, old, error }) => (
+        <Card key={id} {...common(id)} kind="cpu" tone={old ? "old" : ""} label={`${L.server}${mains.length > 1 ? ", " + (at || L.thisPc) : ""}`} name={error && !host.cpuUtil && host.cpu === "CPU" ? at : cpuName(host.cpu)}
+          sub={[mains.length > 1 && (at || L.thisPc), old ? from(old) : error === "connecting" ? L.connecting : error === "ssh-failed" ? L.noConn : has(host.cpuUtil) ? `${L.load} ${Math.round(host.cpuUtil)}%` : mains.length > 1 ? "" : L.server].filter(Boolean).join(", ")} big={has(host.cpuTemp) ? Math.round(host.cpuTemp) + "°" : ""}>
+          <CpuPicture util={host.cpuUtil ?? 0} />
+        </Card>
+      ))}
+      <Card {...common("ram")} kind="ram" tone={dim} label={L.ram} name={L.ram} sub={was || ramText(state, L, lang)} big={share === null ? "" : Math.round(share * 100) + "%"}>
         <RamPicture share={share ?? 0} />
       </Card>
-      <Card {...common("model")} kind="model" label={L.model} name={m?.name || L.model}
+      <Card {...common("model")} kind="model" tone={dim} label={L.model} name={m?.name || L.model}
         sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : isDemo ? L.idle : L.noModel}>
         <ModelPicture state={state} />
       </Card>
       {state.gpus.map(g => (
         <Card key={g.id} {...common(g.id)} kind="gpu" model={g.name} name={short(g.name)} title={g.name} color={colorOf(state, g)}
-          tone={old ? "" : g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) || isFanDead(g) ? "warm" : ""}
-          label={`GPU ${g.index} ${g.name}, ${g.lost ? L.noConn : has(g.temp) ? g.temp + " °C" : L.noSensor}${was && ", " + was}`}
+          tone={g.old ? "old" : g.lost ? "lost" : isHot(g) ? "hot" : isWarm(g) || isFanDead(g) ? "warm" : ""}
+          label={`GPU ${g.index} ${g.name}, ${g.lost ? L.noConn : has(g.temp) ? g.temp + " °C" : L.noSensor}${g.old ? ", " + from(g.old) : ""}`}
           big={g.lost || !has(g.temp) ? "" : g.temp + "°"}
-          sub={was ? was : g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
+          sub={g.old ? from(g.old) : g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
           mem={g.lost || !has(g.memUsed) || !has(g.memTotal) ? undefined : g.memUsed / g.memTotal * 100}>
           <GpuPicture gpu={g} fans={board.node(g.id).fanRefs} />
         </Card>

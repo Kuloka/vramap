@@ -2,9 +2,8 @@
 // React draws the elements and hands them over as refs. This class writes to them
 // directly, once per animation frame, so no frame ever causes a React render.
 import { isDemo } from "./feed";
-import { has } from "./gpu";
+import { has, type Main, type Shown } from "./gpu";
 import { storage } from "./storage";
-import type { GPU } from "./types";
 
 export const W = 264, H = 208;
 const COL = 470, SIDE = W / 2 + 16;
@@ -16,15 +15,18 @@ class Node {
   /** Where the card glides to, null when it stands. */
   to: Point | null = null;
   angle = 0; speed = 0; flow = Math.random();
-  gpu: GPU | null = null;
+  gpu: Shown | null = null;
   card: HTMLElement | null = null;
   path: SVGPathElement | null = null;
   run: SVGPathElement | null = null;
   label: SVGTextElement | null = null;
+  /** A wide invisible line, easy to grab. */
+  hit: SVGPathElement | null = null;
   fans: [SVGGElement | null, SVGGElement | null] = [null, null];
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
   readonly pathRef = (e: SVGPathElement | null) => { this.path = e; };
   readonly runRef = (e: SVGPathElement | null) => { this.run = e; };
+  readonly hitRef = (e: SVGPathElement | null) => { this.hit = e; };
   readonly labelRef = (e: SVGTextElement | null) => { this.label = e; };
   readonly fanRefs = [0, 1].map(i => (e: SVGGElement | null) => { this.fans[i] = e; });
   constructor(readonly id: string) { }
@@ -43,14 +45,18 @@ export class Board {
   private talk = 0;
   private all = new Map<string, Node>();
   private shown: Node[] = [];
-  private gpus: GPU[] = [];
+  private gpus: Shown[] = [];
+  private mains: Main[] = [];
+  /** Which motherboard the user has drawn the line of a card to. Replaced as a whole on every change. */
+  private links: Readonly<Record<string, string>> = {};
+  /** The line that is held by the pointer now, in board coordinates. */
+  private pull: { n: Node; x: number; y: number; over: Node | null } | null = null;
   private shape = "";
   /** Notes and the control panel, see extras.ts. */
   private extras: string[] = [];
   /** A phone held upright: two columns of cards under each other instead of a wide board. */
   private tall = false;
   private listeners = new Set<() => void>();
-  private online = true;
   /** The machine on the board, "" is this computer. */
   machine = "";
   private moved: Record<string, Point> = {};
@@ -62,6 +68,7 @@ export class Board {
 
   constructor() {
     if (!isDemo) try { this.moved = JSON.parse(storage.get("places") ?? "") || {}; } catch { /* nothing saved */ }
+    if (!isDemo) try { this.links = JSON.parse(storage.get("links") ?? "") || {}; } catch { /* nothing saved */ }
   }
 
   // For the button that puts moved cards back.
@@ -82,10 +89,10 @@ export class Board {
   }
 
   /** Takes new readings. Cards are laid out again only when the set of cards changes. */
-  sync(gpus: GPU[], online: boolean, machine: string) {
-    this.gpus = gpus; this.online = online; this.machine = machine;
+  sync(gpus: Shown[], mains: Main[], machine: string) {
+    this.gpus = gpus; this.mains = mains; this.machine = machine;
     for (const g of gpus) this.node(g.id).gpu = g;
-    const shape = machine + JSON.stringify(gpus.map(g => [g.id, g.lost ? 0 : has(g.fan)]));
+    const shape = machine + mains.map(m => m.id) + JSON.stringify(gpus.map(g => [g.id, g.lost ? 0 : has(g.fan)]));
     if (shape !== this.shape) { this.shape = shape; this.arrange(); }
   }
 
@@ -107,11 +114,41 @@ export class Board {
     this.saveMoved();
   }
   forget(id: string) { delete this.moved[this.placeKey(id, false)]; delete this.moved[this.placeKey(id, true)]; this.saveMoved(); }
-  forgetMachine(m: string) { for (const k of Object.keys(this.moved)) if (k.startsWith(m + "|")) delete this.moved[k]; this.saveMoved(); }
+  forgetMachine(m: string) { for (const k of Object.keys(this.moved)) if (k.startsWith(m + "|") || k.startsWith(`tall ${m}|`) || k.endsWith("cpu " + m)) delete this.moved[k]; this.saveMoved(); }
+
+  /** Motherboards on the board now: with readings, and the drawn ones. */
+  get boards() { return [...this.mains.map(m => m.id), ...this.extras.filter(e => e.startsWith("board"))]; }
+  allLinks = () => this.links;
+  /** The motherboard a card hangs on: the one the user has chosen, or the one it really reports from. */
+  hostOf(g: Shown) { const to = this.links[this.placeKey(g.id, false)]; return to && this.boards.includes(to) ? to : g.home; }
+  link(id: string, to: string) {
+    const key = this.placeKey(id, false), { [key]: _, ...rest } = this.links;
+    this.links = this.node(id).gpu?.home === to ? rest : { ...rest, [key]: to };
+    if (!isDemo) storage.set("links", JSON.stringify(this.links));
+    this.dirty = true;
+    for (const f of this.listeners) f();
+  }
+  /** The free end of a line follows the pointer. The motherboard under it lights up. */
+  hold(n: Node, x: number, y: number) {
+    const X = (x - this.cam.x) / this.cam.z, Y = (y - this.cam.y) / this.cam.z, near = 14;
+    const over = this.boards.map(id => this.node(id)).findLast(b => X > b.x - near && X < b.x + W + near && Y > b.y - near && Y < b.y + H + near) ?? null;
+    this.mark(over); this.pull = { n, x: X, y: Y, over }; this.dirty = true;
+  }
+  /** Lets the line go. Returns false when there was no motherboard under it, it goes back then. */
+  drop(cancel = false) {
+    const p = this.pull; this.mark(null); this.pull = null; this.dirty = true;
+    if (p?.over && !cancel) this.link(p.n.id, p.over.id);
+    return !!p?.over;
+  }
+  private mark(over: Node | null) {
+    if (this.pull?.over === over) return;
+    if (this.pull?.over?.card) delete this.pull.over.card.dataset.over;
+    if (over?.card) over.card.dataset.over = "";
+  }
 
   private arrange() {
     this.tall = innerWidth <= 700 && innerHeight > innerWidth;
-    const old = new Set(this.shown), gs = this.gpus, two = gs.length > 4, STEP = two ? 220 : 244;
+    const old = new Set(this.shown), gs = this.gpus.filter(g => g.home === "cpu"), two = gs.length > 4, STEP = two ? 220 : 244;
     const right = two ? Math.ceil(gs.length / 2) : gs.length;
     this.shown = [];
     const put = (id: string, x: number, y: number) => {
@@ -132,6 +169,20 @@ export class Board {
       const r = i < right, k = r ? i : i - right, m = r ? right : gs.length - right;
       put(g.id, r ? COL : -COL, (k - (m - 1) / 2) * STEP);
     });
+    }
+    // Every other machine is a row of its own under the main one: its motherboard, then its cards.
+    let y = Math.max(...this.shown.map(n => n.to ? n.to[1] : n.y)) + H + 44;
+    for (const m of this.mains.slice(1)) {
+      const own = this.gpus.filter(g => g.home === m.id);
+      if (this.tall) {
+        put(m.id, 0, y);
+        own.forEach((g, i) => put(g.id, own.length === 1 ? 0 : i % 2 ? SIDE : -SIDE, y + H + 90 + (i >> 1) * (H + 70)));
+        y += H + 90 + Math.ceil(own.length / 2) * (H + 70);
+      } else {
+        put(m.id, 0, y + Math.max(0, own.length - 1) * STEP / 2);
+        own.forEach((g, i) => put(g.id, COL, y + i * STEP));
+        y += Math.max(1, own.length) * STEP;
+      }
     }
     // An element without a place, after the window was turned: under all the cards.
     const under = Math.max(...this.shown.map(n => n.to ? n.to[1] : n.y)) + H + 40;
@@ -205,7 +256,7 @@ export class Board {
 
   private paint() {
     this.dirty = false;
-    const { cam } = this, c = this.node("cpu");
+    const { cam, pull } = this;
     if (this.world) this.world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;
     this.tile?.setAttribute("patternTransform", `translate(${cam.x} ${cam.y}) scale(${cam.z})`);
     // From far away the lines come close together, so they are drawn weaker.
@@ -213,9 +264,15 @@ export class Board {
     for (const n of this.shown) {
       if (n.card) { n.card.style.left = n.x + "px"; n.card.style.top = n.y + "px"; }
       if (!n.path || !n.run || !n.label) continue;
+      // A held line starts at the pointer: as if a motherboard of no size stood there.
+      const held = pull?.n === n && !pull.over ? pull : null, c = held ? { x: held.x - W / 2, y: held.y - H / 2 } : pull?.n === n ? pull.over! : this.node(n.gpu ? this.hostOf(n.gpu) : "cpu");
       const dx = n.x - c.x, dy = n.y - c.y;
       let a: Point, b: Point, d: string;
-      if (this.tall && n.gpu && dy > H) {
+      if (held) {
+        const s = Math.sign(dx) || 1, k = Math.max(40, Math.abs(dx) / 2 - W / 4) * s;
+        a = [held.x, held.y]; b = [n.x + (s > 0 ? 0 : W), n.y + H / 2];
+        d = `M${a}C${a[0] + k} ${a[1]} ${b[0] - k} ${b[1]} ${b}`;
+      } else if (this.tall && n.gpu && dy > H) {
         // Down between the two columns, then into the card from above. Each line has its own place in the gap.
         const off = this.gpus.indexOf(n.gpu) * 4 - (this.gpus.length - 1) * 2;
         a = [c.x + W / 2 + off, c.y + H]; b = [n.x + W / 2, n.y];
@@ -232,7 +289,7 @@ export class Board {
         const k = Math.max(30, Math.abs(b[1] - a[1]) / 2) * s;
         d = `M${a}C${a[0]} ${a[1] + k} ${b[0]} ${b[1] - k} ${b}`;
       }
-      n.path.setAttribute("d", d); n.run.setAttribute("d", d);
+      n.path.setAttribute("d", d); n.run.setAttribute("d", d); n.hit?.setAttribute("d", d);
       n.label.setAttribute("x", String((a[0] + b[0]) / 2)); n.label.setAttribute("y", String((a[1] + b[1]) / 2));
     }
   }
@@ -275,7 +332,7 @@ export class Board {
       const g = n.gpu, run = n.run;
       if (n.id === "model") continue;
       if (!g) { if (run && run.style.display !== "none") run.style.display = "none"; continue; }
-      const off = !this.online || g.lost || this.still.matches, util = off ? 0 : g.util || 0;
+      const off = !!g.old || g.lost || this.still.matches, util = off ? 0 : g.util || 0;
       // Slower than a real fan on purpose: above this speed the blades would seem to turn backwards on a 60 Hz screen.
       const pct = off ? 0 : has(g.fan) ? g.fan : util;
       n.speed += ((pct > 0 ? 80 + pct * 4.6 : 0) - n.speed) * Math.min(1, dt * 1.4);

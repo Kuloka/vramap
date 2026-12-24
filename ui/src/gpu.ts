@@ -1,6 +1,23 @@
 // Reading and wording helpers shared by the cards, the lines and the panel.
 import type { Lang, Text } from "./text";
-import type { GPU, Reading, State } from "./types";
+import type { GPU, Host, Reading, State } from "./types";
+
+/** A motherboard with readings: the machine itself, or one beside it. */
+export interface Main { id: string; at: string; host: Host; old: number; error?: State["error"] }
+/** A card of the whole board: the machine it is in, the motherboard it hangs on, and since when its numbers are old. */
+export interface Shown extends GPU { at: string; home: string; old: number }
+export interface Whole extends State { gpus: Shown[]; mains: Main[] }
+
+/** Puts the cards of all the machines into one list. Those of the main machine come first. */
+export function whole(s: State, online: boolean): Whole {
+  const mains: Main[] = [], gpus: Shown[] = [];
+  for (const m of [s, ...s.beside ?? []]) {
+    const id = m === s ? "cpu" : "cpu " + m.machine, old = oldSince(m, online) || (online ? 0 : s.time);
+    mains.push({ id, at: m.machine, host: m.host, old, error: m.error });
+    for (const g of m.gpus ?? []) gpus.push({ ...g, at: m === s ? "" : m.machine, home: id, old });
+  }
+  return { ...s, gpus, mains };
+}
 
 export const has = (v: Reading): v is number => v !== null && v !== undefined;
 export const fmt = (lang: Lang, v: number, d = 0) => new Intl.NumberFormat(lang, { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
@@ -14,7 +31,8 @@ export const isNarrow = (g: GPU) => !g.lost && has(g.width) && has(g.widthMax) &
 /** A stopped fan is normal on a cool card, not on a hot one. */
 export const isFanDead = (g: GPU) => !g.lost && g.fan === 0 && has(g.temp) && g.temp >= 70;
 const isFull = (g: GPU) => !g.lost && has(g.memUsed) && has(g.memTotal) && g.memUsed / g.memTotal > .97;
-export const placeOf = (s: State, g: GPU) => s.model?.devices.find(d => d.gpu === g.index);
+/** The model is known only for the main machine. */
+export const placeOf = (s: State, g: GPU & { at?: string }) => g.at ? undefined : s.model?.devices.find(d => d.gpu === g.index);
 
 // Every card has its own color, used on its line, fans, memory bar and layers. Red and amber stay free for trouble.
 const COLORS = ["#4f9fe6", "#3dbb9a", "#d97fae", "#a9bd4b", "#82cbe8", "#cbb086", "#5f9f5c", "#b58fd0"];
@@ -29,11 +47,13 @@ export const ramText = (s: State, L: Text, lang: Lang) => {
 export const oldSince = (s: State | null, online: boolean) => !s ? 0 : s.seen ?? (online ? 0 : s.time);
 export const when = (lang: Lang, t: number) => new Intl.DateTimeFormat(lang, { ...(new Date(t).toDateString() === new Date().toDateString() ? {} : { day: "numeric", month: "short" }), hour: "2-digit", minute: "2-digit" }).format(t);
 
-export function problems(s: State, L: Text) {
-  const a: { id: string; text: string; hot: boolean }[] = [], add = (g: GPU, text: string) => a.push({ id: g.id, text, hot: isHot(g) });
-  for (const g of s.gpus) if (g.lost) add(g, L.pLost(g));
-  for (const g of s.gpus) if (isHot(g)) add(g, (isFanDead(g) ? L.pFan : g.throttle ? L.pHot : L.pWarm)(g));
-  for (const g of s.gpus) {
+export function problems(s: Whole, L: Text) {
+  const a: { id: string; text: string; hot: boolean }[] = [], live = s.gpus.filter(g => !g.old);
+  const add = (g: Shown, text: string) => a.push({ id: g.id, text: (g.at && g.at + ": ") + text, hot: isHot(g) });
+  for (const g of live) if (g.lost) add(g, L.pLost(g));
+  for (const g of live) if (isHot(g)) add(g, (isFanDead(g) ? L.pFan : g.throttle ? L.pHot : L.pWarm)(g));
+  for (const m of s.mains.slice(1)) if (m.error === "ssh-failed") a.push({ id: m.id, text: `${m.at}: ${L.sshFailed}`, hot: false });
+  for (const g of live) {
     if (isFanDead(g) && !isHot(g)) add(g, L.pFan(g));
     else if (isWarm(g)) add(g, L.pWarm(g));
     if (isNarrow(g)) add(g, L.pNarrow(g));

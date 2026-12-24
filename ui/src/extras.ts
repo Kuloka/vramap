@@ -3,7 +3,7 @@ import { board } from "./board";
 import { isDemo } from "./feed";
 import { storage } from "./storage";
 
-export interface Extra { id: string; kind: "note" | "remote"; text: string; /** The machine it belongs to, left out for this computer. */ at?: string }
+export interface Extra { id: string; kind: "note" | "remote" | "board"; text: string; /** The machine it belongs to, left out for this computer. */ at?: string }
 
 class Extras {
   private list: readonly Extra[] = [];
@@ -11,7 +11,7 @@ class Extras {
   constructor() {
     if (!isDemo) try {
       const a: unknown = JSON.parse(storage.get("extras") ?? "[]");
-      if (Array.isArray(a)) this.list = a.filter((e): e is Extra => typeof e?.id === "string" && typeof e.text === "string" && (e.kind === "note" || e.kind === "remote"));
+      if (Array.isArray(a)) this.list = a.filter((e): e is Extra => typeof e?.id === "string" && typeof e.text === "string" && ["note", "remote", "board"].includes(e.kind));
     } catch { /* nothing saved */ }
   }
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
@@ -20,10 +20,11 @@ class Extras {
 
   /** Puts a new element with its corner at this point of the window. */
   add(kind: Extra["kind"], x: number, y: number) {
-    const at = board.machine, id = kind === "remote" ? "remote" + (at && " " + at) : "note" + Date.now();
+    const at = board.machine, id = kind === "remote" ? "remote" + (at && " " + at) : kind + Date.now();
     if (this.list.some(e => e.id === id)) return;
     board.place(id, x, y);
     this.set([...this.list, { id, kind, text: "", ...(at && { at }) }]);
+    return id;
   }
   remove(id: string) { board.forget(id); this.set(this.list.filter(e => e.id !== id)); }
   forgetMachine(m: string) { this.set(this.list.filter(e => e.at !== m)); }

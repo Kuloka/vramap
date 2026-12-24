@@ -95,3 +95,34 @@ func TestSettings(t *testing.T) {
 		t.Error(s.store.path)
 	}
 }
+
+func TestBeside(t *testing.T) {
+	t.Setenv("VRAMAP_TEST_DIR", t.TempDir())
+	s := &server{subs: map[chan []byte]bool{}, loopback: true, src: newLocal("none"), ssh: "none", store: tempStore(t)}
+	if w := ask(s, "POST", "/api/beside", "-oProxyCommand=x", true); w.Code != http.StatusBadRequest {
+		t.Error(w.Code)
+	}
+	for range 2 {
+		if w := ask(s, "POST", "/api/beside", "u@h", true); w.Code != http.StatusNoContent || len(s.beside) != 1 {
+			t.Fatal(w.Code, len(s.beside))
+		}
+	}
+	r := s.beside[0]
+	r.Close()
+	r.mu.Lock()
+	r.st, r.seen = State{Machine: "u@h", GPUs: parseGPUs(twoCards)}, time.Now()
+	r.mu.Unlock()
+	l := s.readBeside(s.beside, "")
+	if len(l) != 1 || len(l[0].GPUs) != 2 || !strings.HasPrefix(l[0].GPUs[0].ID, "u@h|") || strings.Contains(r.Read().GPUs[0].ID, "|") {
+		t.Fatalf("%+v", l)
+	}
+	if l = s.readBeside(s.beside, "u@h"); len(l) != 0 {
+		t.Error("the current machine is on the board twice")
+	}
+	if m := tempStore(t); len(m.beside()) != 1 || len(m.data.Computers) != 1 || m.current() != "" {
+		t.Fatalf("%+v", m.data)
+	}
+	if w := ask(s, "DELETE", "/api/beside", "u@h", true); w.Code != http.StatusNoContent || len(s.beside) != 0 || len(tempStore(t).beside()) != 0 {
+		t.Error("still beside")
+	}
+}

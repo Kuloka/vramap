@@ -270,7 +270,7 @@ func TestSetModel(t *testing.T) {
 
 func TestPrivate(t *testing.T) {
 	s, _ := modelServer(t)
-	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat", "/api/model", "/api/settings"} {
+	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat", "/api/model", "/api/settings", "/api/beside"} {
 		if w := ask(s, "POST", p, "", false); w.Code != http.StatusForbidden {
 			t.Errorf("%s without the header: %d", p, w.Code)
 		}

@@ -18,6 +18,8 @@ export interface State {
   host: Host;
   gpus: GPU[];
   model: Model | null;
+  /** More machines on the same board. IDs of their cards start with the address. */
+  beside?: State[];
 }
 
 export interface Host {

@@ -23,6 +23,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/talk.ts` the conversation, model loading and cooldown, works without the chat window; `menus.ts` what the right button offers where, `Menu.tsx` draws it
 - `ui/src/Md.tsx` draws the answer: paragraphs, lists, code; links stay plain text
 - `ui/src/extras.ts`, `Extra.tsx` notes and the control panel on the board, `drag.ts` moves cards
+- `beside` in the state: more machines on one board. `whole()` in `gpu.ts` joins them for the board, everything about the model, chat and fit uses only the main machine
+- A line moved by the user (`links` in `board.ts`) is a drawing and is marked so, the readings keep their real machine
 - `store.go` the settings file: remembered machines with their last reading, and what the page saves through `ui/src/storage.ts`. Never put secrets there
 - `install_windows.go`, `install_linux.go` `-install`, `-uninstall`; `tools/deb.py` packs the .deb; `main.mode=setup` is the Windows installer
 - `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)

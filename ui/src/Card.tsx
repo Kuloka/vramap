@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { board } from "./board";
-import { useDrag } from "./drag";
+import { useDrag, usePull } from "./drag";
 import { Icon, type Kind } from "./Pictures";
 
 interface Props {
@@ -40,7 +40,7 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
   );
 }
 
-/** A line from the processor to a card. board.ts writes its shape, the light and the place of the label. */
+/** A line from a motherboard to a card. board.ts writes its shape, the light and the place of the label. */
 export function Line({ id, tone, color, text = "" }: { id: string; tone?: string; color?: string; text?: string }) {
   const node = board.node(id);
   return (
@@ -50,4 +50,10 @@ export function Line({ id, tone, color, text = "" }: { id: string; tone?: string
       <text ref={node.labelRef}>{text}</text>
     </g>
   );
+}
+
+/** The part of a line that the pointer takes. It lies over all the lines, so none of them is out of reach. */
+export function Grip({ id, title, onSelect, onLoose }: { id: string; title: string; onSelect: (id: string) => void; onLoose: (id: string, x: number, y: number) => void }) {
+  const node = board.node(id), pull = usePull(node, () => onSelect(id), (x, y) => onLoose(id, x, y));
+  return <path ref={node.hitRef} className="hit" data-line={id} {...pull}><title>{title}</title></path>;
 }

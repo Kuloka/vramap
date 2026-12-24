@@ -14,7 +14,7 @@ const windows = /Windows/.test(navigator.userAgent);
 export function Connect({ state, lang, L, onClose }: { state: State | null; lang: Lang; L: Text; onClose: () => void }) {
   const [address, setAddress] = useState(storage.get("ssh") ?? ""), [error, setError] = useState("");
   const machine = state?.machine ?? "", cards = state && !isDemo ? state.gpus : [];
-  const [known, setKnown] = useState<Known | null>(null), live = !!machine && !state?.error;
+  const [known, setKnown] = useState<Known | null>(null), live = !!machine && !state?.error, beside = state?.beside?.map(b => b.machine) ?? [];
   useEffect(() => { if (!isDemo) void feed.machines().then(setKnown); }, [machine, live]);
   const forget = async (a: string) => { await feed.forget(a); board.forgetMachine(a); extras.forgetMachine(a); setKnown(await feed.machines()); };
   const go = async (to: string) => { setError(await feed.setMachine(to)); };
@@ -54,6 +54,7 @@ export function Connect({ state, lang, L, onClose }: { state: State | null; lang
               <li key={c.address}>
                 <button aria-pressed={c.address === machine} onClick={() => { setAddress(c.address); setError(""); if (c.address !== machine) void go(c.address); }}>{c.address}
                   <small>{[c.gpus.map(short).join(", "), c.address === machine && live ? L.nowOn : L.wasAt.replace("{t}", when(lang, c.seen))].filter(Boolean).join(", ")}</small></button>
+                {c.address !== machine && <button aria-pressed={beside.includes(c.address)} title={L.besideHint} onClick={() => void feed.beside(c.address, !beside.includes(c.address))}><Glyph name={beside.includes(c.address) ? "ok" : "plus"} />{L.beside}</button>}
                 <button aria-label={`${L.forget}: ${c.address}`} title={L.forget} onClick={() => void forget(c.address)}><Glyph name="close" /></button>
               </li>))}</ul>
             <p>{L.keeps} <span className="path">{known.file}</span></p>

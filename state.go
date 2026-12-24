@@ -3,15 +3,16 @@ package main
 // State is one snapshot of the machine, sent to the browser as JSON.
 // Pointers are used where a sensor may be missing: null means "no reading".
 type State struct {
-	Time    int64  `json:"time"`
-	Version string `json:"version"`
-	Machine string `json:"machine"`          // "" is this computer, otherwise the SSH address
-	Error   string `json:"error,omitempty"`  // "", "no-nvidia-smi", "nvidia-smi-failed", "connecting", "ssh-failed"
-	Detail  string `json:"detail,omitempty"` // what ssh said
-	Seen    int64  `json:"seen,omitempty"`   // the readings are old, from this time; left out when they are live
-	Host    Host   `json:"host"`
-	GPUs    []GPU  `json:"gpus"`
-	Model   *Model `json:"model"`
+	Time    int64   `json:"time"`
+	Version string  `json:"version"`
+	Machine string  `json:"machine"`          // "" is this computer, otherwise the SSH address
+	Error   string  `json:"error,omitempty"`  // "", "no-nvidia-smi", "nvidia-smi-failed", "connecting", "ssh-failed"
+	Detail  string  `json:"detail,omitempty"` // what ssh said
+	Seen    int64   `json:"seen,omitempty"`   // the readings are old, from this time; left out when they are live
+	Host    Host    `json:"host"`
+	GPUs    []GPU   `json:"gpus"`
+	Model   *Model  `json:"model"`
+	Beside  []State `json:"beside,omitempty"` // more machines on the same board, card IDs start with their address
 }
 
 type Host struct {

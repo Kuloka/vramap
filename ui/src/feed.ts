@@ -57,13 +57,17 @@ class Feed {
     try { const r = await fetch("api/machine", { headers: { "X-Vramap": "1" } }); if (r.ok) return await r.json() as Known; } catch { /* the header says that vramap has stopped */ }
     return { file: "", computers: [] };
   }
+  /** Puts a machine beside the main one, or takes it off the board. */
+  async beside(address: string, on: boolean) {
+    try { return (await fetch("api/beside", { method: on ? "POST" : "DELETE", headers: { "X-Vramap": "1" }, body: address })).ok; } catch { this.offline(); return false; }
+  }
   async forget(address: string) { try { await fetch("api/machine", { method: "DELETE", headers: { "X-Vramap": "1" }, body: address }); } catch { this.offline(); } }
 
   offline() { this.set({ ...this.now, online: false }); }
 
   private accept(s: State) {
     const state = { ...s, gpus: s.gpus ?? [] }, history = new Map(s.machine === (this.now.state?.machine ?? s.machine) ? this.now.history : []);
-    if (!s.seen) for (const g of state.gpus) history.set(g.id, [...(history.get(g.id) ?? []), g.temp].slice(-120));
+    for (const m of [state, ...s.beside ?? []]) if (!m.seen) for (const g of m.gpus ?? []) history.set(g.id, [...(history.get(g.id) ?? []), g.temp].slice(-120));
     this.set({ state, online: true, history });
   }
   private set(s: Snapshot) { this.now = s; for (const f of this.listeners) f(); }

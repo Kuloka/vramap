@@ -1,14 +1,14 @@
 // What the menu of the right mouse button offers for every place.
 import { board } from "./board";
 import { extras } from "./extras";
-import { isDemo } from "./feed";
-import { fmt } from "./gpu";
-import type { Items } from "./Menu";
+import { feed, isDemo } from "./feed";
+import { cpuName, fmt, type Whole } from "./gpu";
+import type { Item, Items } from "./Menu";
 import { LIMITS, talk, type TalkState } from "./talk";
 import type { Lang, Text } from "./text";
 
-export type Target = { on: "board" | "chat" | "cooldown" | "pick" } | { on: "card"; id: string } | { on: "extra"; id: string } | { on: "message"; i: number };
-export interface Does { x: number; y: number; details: (id: string) => void; chat: () => void; models: () => void; log: () => void }
+export type Target = { on: "board" | "chat" | "cooldown" | "pick" } | { on: "card"; id: string } | { on: "extra"; id: string } | { on: "line"; id: string } | { on: "message"; i: number };
+export interface Does { x: number; y: number; details: (id: string) => void; chat: () => void; models: () => void; log: () => void; connect: () => void; /** Remembered machines. */ known: string[]; whole: Whole | null }
 
 const copy = (text: string) => { void navigator.clipboard.writeText(text).catch(() => { /* the text can still be selected */ }); };
 
@@ -23,18 +23,35 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
     { label: L.cooldown, icon: "temp", note: t.limit ? t.limit + " °C" : L.off, sub: cooldown as Exclude<Items[number], null>[] },
   ];
   const remote = extras.snapshot().some(e => e.kind === "remote" && (e.at ?? "") === board.machine);
+  // More motherboards: a machine with readings, or one that is only drawn. A line can go to the drawn one at once.
+  const mains = does.whole?.mains ?? [], here = [does.whole?.machine, ...mains.map(m => m.at)];
+  const more = (line?: string): Item[] => [
+    ...(isDemo ? [] : does.known.filter(a => !here.includes(a)).map(a => ({ label: a, icon: "link" as const, note: L.withData, run: () => { void feed.beside(a, true); if (line) board.link(line, "cpu " + a); } }))),
+    { label: L.drawBoard, icon: "pcie", run: () => { const id = extras.add("board", does.x, does.y); if (id && line) board.link(line, id); } },
+    ...(isDemo ? [] : [{ label: L.connectMore, icon: "plus" as const, run: does.connect }]),
+  ];
+  const lineTo = (id: string): Item[] => {
+    const g = does.whole?.gpus.find(g => g.id === id);
+    if (!g) return [];
+    const now = board.hostOf(g), name = (b: string) => { const m = mains.find(m => m.id === b); return m ? cpuName(m.host.cpu) : extras.snapshot().find(e => e.id === b)?.text || L.mainboard; };
+    return [...board.boards.map(b => ({ label: name(b), note: b === g.home ? L.realBoard : mains.find(m => m.id === b)?.at ?? "", checked: b === now, run: () => board.link(id, b) })), ...more(id)];
+  };
   const add: Items = [
+    { label: L.addBoard, icon: "pcie", sub: more() },
     { label: L.addNote, icon: "note", run: () => extras.add("note", does.x, does.y) },
     ...(isDemo ? [] : [{ label: L.addRemote, icon: "remote" as const, off: remote, run: () => extras.add("remote", does.x, does.y) }]),
   ];
   switch (target.on) {
     case "cooldown": return cooldown;
     case "pick": return pick;
+    case "line": return lineTo(target.id);
     case "extra": return [{ label: L.remove, icon: "close", run: () => extras.remove(target.id) }, null, ...add];
     case "card": return [
       { label: L.details, icon: "more", run: () => does.details(target.id) },
+      ...(does.whole?.gpus.some(g => g.id === target.id) ? [{ label: L.lineTo, icon: "pcie" as const, sub: lineTo(target.id) }] : []),
+      ...(target.id.startsWith("cpu ") ? [{ label: L.takeOff, icon: "close" as const, run: () => void feed.beside(target.id.slice(4), false) }] : []),
       ...(target.id === "model" ? [{ label: L.lookInside, icon: "weights" as const, run: does.models }, ...(isDemo ? [] : [{ label: L.chatTitle, icon: "chat" as const, run: does.chat }, { label: L.log, icon: "log" as const, run: does.log }])] : []),
-      ...(ai.length && target.id !== "ram" && target.id !== "cpu" ? [null, ...ai] : []),
+      ...(ai.length && target.id !== "ram" && !target.id.startsWith("cpu") && !target.id.includes("|") ? [null, ...ai] : []),
     ];
     case "message": {
       const m = t.messages[target.i];

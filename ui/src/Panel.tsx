@@ -2,24 +2,25 @@ import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } fro
 import { board } from "./board";
 import { isDemo, type Snapshot } from "./feed";
 import { Glyph, type GlyphName } from "./Glyph";
-import { colorOf, cpuName, fmt, gb, has, isHot, placeOf, problems, ramText, short, when } from "./gpu";
+import { colorOf, cpuName, fmt, gb, has, isHot, placeOf, problems, ramText, short, when, type Whole } from "./gpu";
 import { Work } from "./Chat";
 import type { Target } from "./menus";
 import { talk } from "./talk";
 import type { Lang, Text } from "./text";
-import type { Reading, State } from "./types";
+import type { Reading } from "./types";
 
-interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onLog: () => void; id: string; state: State; history: Snapshot["history"]; old: number; lang: Lang; L: Text; onClose: () => void }
+interface Props { onMenu: (x: number, y: number, target: Target) => void; onModels: () => void; onLog: () => void; id: string; state: Whole; history: Snapshot["history"]; lang: Lang; L: Text; onClose: () => void }
 
 /** The details of one card. The parent gives it a key, so the side is chosen once per opening and stays. */
-export function Panel({ id, state, history, old, lang, L, onClose, onMenu, onModels, onLog }: Props) {
+export function Panel({ id, state, history, lang, L, onClose, onMenu, onModels, onLog }: Props) {
   const box = useRef<HTMLElement>(null), ai = useSyncExternalStore(talk.subscribe, talk.snapshot);
   useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setRoom("panel", innerWidth > 1240 && !box.current!.classList.contains("west") ? 320 : 0); }, [id]);
   useLayoutEffect(() => () => board.setRoom("panel", 0), []);
 
   const rows: [GlyphName, string, string][] = [], notes: string[] = [];
   const add = (icon: GlyphName, k: string, v: string | false) => { if (v) rows.push([icon, k, v]); };
-  const { host: h, model: m } = state, g = state.gpus.find(g => g.id === id);
+  const g = state.gpus.find(g => g.id === id), main = state.mains.find(m => m.id === (g?.home ?? id)) ?? state.mains[0], { model: m } = state, { host: h, old } = main;
+  const linked = useSyncExternalStore(board.subscribe, () => g ? board.hostOf(g) : ""), away = !!g && linked !== g.home;
   const unit = (v: Reading, u: string) => has(v) ? v + u : L.noSensor;
   let title: string, chart: readonly Reading[] = [];
 
@@ -38,10 +39,13 @@ export function Panel({ id, state, history, old, lang, L, onClose, onMenu, onMod
       chart = history.get(id) ?? [];
             notes.push(L.lineNote);
       if (!has(g.fan)) notes.push(L.fanNote);
+      if (away) notes.unshift(L.byHandNote.replace("{m}", g.at || state.machine || L.thisPc));
     }
-  } else if (id === "cpu") {
+  } else if (id === main.id) {
     title = cpuName(h.cpu);
+    if (state.mains.length > 1) add("link", L.machine, main.at || L.thisPc);
     add("temp", L.temp, has(h.cpuTemp) ? Math.round(h.cpuTemp) + " °C" : L.noSensor); add("load", L.util, has(h.cpuUtil) && Math.round(h.cpuUtil) + "%");
+    if (id !== "cpu") add("mem", L.ram, ramText({ ...state, host: h }, L, lang));
   } else if (id === "ram") {
     title = L.ram; add("mem", L.ram, ramText(state, L, lang));
   } else {
@@ -52,7 +56,7 @@ export function Panel({ id, state, history, old, lang, L, onClose, onMenu, onMod
     if (m?.source === "ollama") notes.push(L.ollamaNote);
   }
 
-  const { ramUsed, ramTotal } = h, share = g ? has(g.memUsed) && has(g.memTotal) ? g.memUsed / g.memTotal : null : id === "ram" && has(ramUsed) && has(ramTotal) ? ramUsed / ramTotal : null;
+  const { ramUsed, ramTotal } = h, share = g ? has(g.memUsed) && has(g.memTotal) ? g.memUsed / g.memTotal : null : (id === "ram" || id.startsWith("cpu ")) && has(ramUsed) && has(ramTotal) ? ramUsed / ramTotal : null;
   const seen = chart.filter(has), low = Math.min(...seen), high = Math.max(...seen), pad = Math.max(2, (10 - (high - low)) / 2);
   const y = (v: number) => (4 + 92 * (high + pad - v) / (high - low + pad * 2)).toFixed(1);
   const close = () => { onClose(); board.node(id).card?.focus(); };

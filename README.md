@@ -66,6 +66,15 @@ You need a login with a key. Nothing is installed there: a short shell script go
 
 `-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files, the chat and the SSH connection are switched off then.
 
+## Two motherboards in one frame
+
+Two motherboards are two computers, so each one reports its own cards. Connect the second one over SSH, then press Beside next to its address: both stand on one board, up to eight.
+
+- Pull the line of a graphics card with the mouse and drop it on another motherboard. From the keyboard: Shift+F10 on the card, Connect the line to.
+- Dropped on an empty place, it offers to add a motherboard, also one that is only a drawing, for a computer without a connection.
+- A moved line is your own drawing and is marked "by hand". A program cannot switch a card to another motherboard, only a cable can.
+- The model, the chat and the cooldown belong to the computer where vramap runs.
+
 ## What it remembers, and what works offline
 
 - One file on the computer where vramap runs: `%APPDATA%\vramap\settings.json` on Windows, `~/.config/vramap/settings.json` on Linux. It holds the machines that have answered over SSH, the last reading of each, card places, notes and settings. No passwords, keys or chat messages.
