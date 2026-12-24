@@ -8,7 +8,7 @@
 
 [Website](https://kuloka.github.io/vramap/) · [Try it in the browser](https://kuloka.github.io/vramap/demo/) · [Download](#get-started) · [Русский](README.ru.md)
 
-<img src="docs/media/board.gif" width="900" alt="The board: the layers of a model fly to their cards, a card drops out and its line tears, then it comes back">
+<img src="docs/media/board.gif" width="900" alt="The board: the cards open, the layers of a model fly into their memory, words go through the cards, a card drops out and its line tears, then it comes back">
 
 </div>
 
@@ -172,7 +172,8 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 ## What the board shows, and what it does not
 
 - Numbers come from `nvidia-smi`, once a second.
-- Light on the lines follows card load. It is not measured PCIe traffic.
+- Light on the lines follows card load, and a bright spark stands for words of an answer in the test chat. It is not measured PCIe traffic.
+- The inside of an open card is a drawing, not the layout of that model. How full its memory and chip are comes from the readings.
 - A card with no fan sensor, such as most laptop cards, turns its fans with its load.
 - Every GPU is drawn with two fans, whatever it really has.
 - CPU temperature is shown on Linux only.

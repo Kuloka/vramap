@@ -27,6 +27,9 @@ export interface Place { id: string; weights: number; color: string }
 /** One layer on its way between the model and a card. */
 interface Bit { e: SVGRectElement; to: Node; born: number }
 const FLIGHT = 1150, BITS = 48;
+/** A word on its way through the cards, in the order of the layers they hold. */
+interface Spark { e: SVGGElement; born: number; stop: number }
+const TAIL = 14, GAP = 4, PACE = 1.15;
 
 /** One card on the board with its elements. Ref callbacks are made once, so React does not detach them on every render. */
 class Node {
@@ -47,8 +50,12 @@ class Node {
   lead: Point | null = null;
   /** How far the line is torn, 0 to 1, and how fast it moves. A spring, so the loose ends swing. */
   cut = 0; pace = 0;
-  /** When a layer has arrived. */
-  got = 0;
+  /** When a layer has arrived, and when a word was here. */
+  got = 0; lit = 0;
+  /** Until when the card shows its inside, 0 when it is closed. */
+  open = 0;
+  /** How the card leans towards the pointer, -1 to 1, and where it is going. */
+  lean: Point = [0, 0]; aim: Point = [0, 0];
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
   readonly pathRef = (e: SVGPathElement | null) => { this.path = e; };
   readonly runRef = (e: SVGPathElement | null) => { this.run = e; };
@@ -95,6 +102,8 @@ export class Board {
   private places: readonly Place[] = [];
   private placed = "";
   private near: string | null = null;
+  private sparks: Spark[] = [];
+  private spoke = 0;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor() {
@@ -113,7 +122,7 @@ export class Board {
   backdropRef = (e: SVGSVGElement | null) => { this.backdrop = e; };
   tileRef = (e: SVGPatternElement | null) => { this.tile = e; };
 
-  skyRef = (e: SVGGElement | null) => { this.sky = e; if (!e) this.bits = []; };
+  skyRef = (e: SVGGElement | null) => { this.sky = e; if (!e) { this.bits = []; this.sparks = []; } };
 
   /** Tells where the model lies now. When that changes, its layers fly to the cards, or back when it leaves. */
   model(name: string, places: readonly Place[]) {
@@ -126,7 +135,7 @@ export class Board {
     else if (!first) this.fly(old.filter(p => !this.node(p.id).gpu?.lost), true, 0);
   }
   private fly(places: readonly Place[], back: boolean, wait: number) {
-    for (const b of this.bits) b.e.remove();
+    for (const b of this.bits) { b.e.remove(); if (b.to.open) b.to.open = 1; }
     this.bits = [];
     const sum = places.reduce((a, p) => a + p.weights, 0);
     if (!this.sky || !sum || this.still.matches || document.hidden) return;
@@ -138,7 +147,10 @@ export class Board {
         e.setAttribute("x", "-1.7"); e.setAttribute("y", "-11"); e.setAttribute("width", "3.4"); e.setAttribute("height", "22");
         e.setAttribute("fill", p.color); e.style.display = "none";
         this.sky.append(e);
-        this.bits.push({ e, to: this.node(p.id), born: performance.now() + wait + i * 30 });
+        const to = this.node(p.id), born = performance.now() + wait + i * 30;
+        // The card opens before its first layer comes and stays open until the last one is in the memory.
+        if (to.gpu && to.open !== Infinity) { to.open = Infinity; to.card?.setAttribute("data-open", ""); to.card?.style.setProperty("--land", back ? "0s" : (wait + i * 30 + FLIGHT * .8) / 1000 + "s"); }
+        this.bits.push({ e, to, born });
       }
     }
     if (back) for (const b of this.bits) b.e.dataset.back = "";
@@ -162,9 +174,71 @@ export class Board {
       b.e.remove();
       const end = back ? this.node("model") : b.to;
       end.got = now; end.card?.setAttribute("data-got", "");
+      if (b.to.open) b.to.open = now + (back ? 300 : 1300);
       return false;
     });
+    for (const n of this.shown) if (n.open && now > n.open) { n.open = 0; n.card?.removeAttribute("data-open"); }
     for (const n of this.shown) if (n.got && now - n.got > 220) { n.got = 0; n.card?.removeAttribute("data-got"); }
+  }
+
+  /** Sends one word through all the cards that hold the model and back. */
+  private speak(now: number) {
+    if (!this.sky || this.still.matches || document.hidden || now - this.spoke < 520 || this.sparks.length > 5 || this.bits.length) return;
+    this.spoke = now;
+    const e = document.createElementNS("http://www.w3.org/2000/svg", "g"); e.setAttribute("class", "spark");
+    for (let i = 0; i < TAIL; i++) { const c = document.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("r", (4.4 - i * .28).toFixed(2)); c.style.opacity = (1 - i / TAIL).toFixed(2); e.append(c); }
+    this.sky.append(e); this.sparks.push({ e, born: now, stop: 0 });
+  }
+  /** The way of a word: over the motherboard into every card in turn, then back to the model. */
+  private tour() {
+    const m = this.node("model").curve, way: { c: Curve; at?: Node }[] = [];
+    if (!m) return null;
+    let last = m[0]; way.push({ c: turned(m) });
+    for (const p of [...this.places].sort((a, b) => Number(b.id === "ram") - Number(a.id === "ram"))) {
+      const n = this.node(p.id), c = n.curve;
+      if (!c) continue;
+      const start = n.lead ?? c[0], lead = n.lead && straight(n.lead, c[0]);
+      way.push({ c: straight(last, start) }); if (lead) way.push({ c: lead });
+      way.push({ c, at: n }, { c: turned(c) }); if (lead) way.push({ c: turned(lead) });
+      last = start;
+    }
+    way.push({ c: straight(last, m[0]) }, { c: m });
+    const ends: number[] = []; let all = 0;
+    for (const { c } of way) ends.push(all += Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]));
+    return { way, ends, all };
+  }
+  private sparkle(now: number) {
+    const t = this.sparks.length ? this.tour() : null;
+    if (!t) { for (const s of this.sparks) s.e.remove(); this.sparks = []; }
+    else this.sparks = this.sparks.filter(s => {
+      // Longer ways are taken faster, so eight cards do not take forever.
+      const speed = PACE * Math.max(1, t.all / 2600), head = (now - s.born) * speed;
+      if (head - TAIL * GAP > t.all) { s.e.remove(); return false; }
+      for (; s.stop < t.way.length && t.ends[s.stop] <= head; s.stop++) { const n = t.way[s.stop].at; if (n) { n.lit = now; n.card?.setAttribute("data-lit", ""); } }
+      for (let i = 0; i < TAIL; i++) {
+        const c = s.e.children[i] as SVGCircleElement, d = head - i * GAP;
+        if (d < 0 || d > t.all) { c.setAttribute("visibility", "hidden"); continue; }
+        const k = t.ends.findIndex(x => x >= d), from = k ? t.ends[k - 1] : 0, p = along(t.way[k].c, t.ends[k] > from ? (d - from) / (t.ends[k] - from) : 1);
+        c.setAttribute("visibility", "visible"); c.setAttribute("cx", p[0].toFixed(1)); c.setAttribute("cy", p[1].toFixed(1));
+      }
+      return true;
+    });
+    for (const n of this.shown) if (n.lit && now - n.lit > 170) { n.lit = 0; n.card?.removeAttribute("data-lit"); }
+  }
+
+  /** A card leans towards the mouse as if it lay on a finger. */
+  lean(n: Node, x: number, y: number) { n.aim = this.still.matches ? [0, 0] : [x, y]; }
+  private leaning(dt: number) {
+    for (const n of this.shown) {
+      const [x, y] = n.lean, [X, Y] = n.aim;
+      if (x === X && y === Y) continue;
+      const k = 1 - Math.exp(-dt * 12);
+      n.lean = Math.abs(X - x) + Math.abs(Y - y) < .004 ? [X, Y] : [x + (X - x) * k, y + (Y - y) * k];
+      const s = n.card?.style, [a, b] = n.lean;
+      if (!s) continue;
+      s.transform = a || b ? `perspective(720px) rotateX(${(-b * 9).toFixed(2)}deg) rotateY(${(a * 11).toFixed(2)}deg)` : "";
+      s.setProperty("--px", (a * 5).toFixed(2) + "px"); s.setProperty("--py", (b * 5).toFixed(2) + "px");
+    }
   }
 
   /** The pointer is on a card or on a layer: what belongs together stands out, the rest steps back. */
@@ -300,7 +374,7 @@ export class Board {
   /** The start screen stands on the left. */
   private get west() { return this.rooms.west ?? 0; }
   /** A word has come from the model: the light runs along its line and through its layers. */
-  word() { this.talk = 1; }
+  word() { this.talk = 1; this.speak(performance.now()); }
   private glide() {
     const from = { ...this.cam };
     this.fit();
@@ -427,10 +501,7 @@ export class Board {
     this.talk = this.still.matches ? 0 : Math.max(0, this.talk - dt * 1.6);
     const on = this.talk > 0;
     if (card && card.hasAttribute("data-talk") !== on) card.toggleAttribute("data-talk", on);
-    if (!run) return;
-    if (!on) { if (run.style.display !== "none") run.style.display = "none"; return; }
-    n.flow = (n.flow + dt * 1.5) % 1;
-    run.style.display = ""; run.style.opacity = this.talk.toFixed(2); run.style.strokeDashoffset = (n.flow * 25).toFixed(2);
+    if (run && run.style.display !== "none") run.style.display = "none"; // the words themselves are the light on this line
   }
 
   private frame(now: number) {
@@ -449,7 +520,7 @@ export class Board {
     }
     this.tear(dt);
     if (this.dirty) this.paint();
-    this.flying(now); this.talking(dt);
+    this.flying(now); this.sparkle(now); this.leaning(dt); this.talking(dt);
     for (const n of this.shown) {
       const g = n.gpu, run = n.run;
       if (n.id === "model") continue;

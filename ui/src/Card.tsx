@@ -28,7 +28,9 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
   return (
     <div ref={node.cardRef} className={"card" + (tone && " " + tone) + (selected ? " sel" : "")} style={{ "--c": color } as CSSProperties}
       tabIndex={0} role="button" aria-label={label} title={title}
-      data-id={id} {...drag}>
+      data-id={id} {...drag}
+      onMouseMove={e => { if (matchMedia("(hover: none)").matches) return; const r = node.card!.getBoundingClientRect(); board.lean(node, Math.max(-1, Math.min(1, (e.clientX - r.x) / r.width * 2 - 1)), Math.max(-1, Math.min(1, (e.clientY - r.y) / r.height * 2 - 1))); }}
+      onMouseLeave={() => board.lean(node, 0, 0)}>
       <svg viewBox="0 0 264 140" aria-hidden="true">{children}</svg>
       <div className="body">
         <div className="head"><Icon kind={kind} name={model} /><div className="name">{name}</div></div>

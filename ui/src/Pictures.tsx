@@ -1,5 +1,5 @@
 // The drawings on the cards. Colors come from --c, which the card sets.
-import { memo, type Ref } from "react";
+import { memo, type CSSProperties, type ReactNode, type Ref } from "react";
 import { colorOf, has } from "./gpu";
 import type { GPU, State } from "./types";
 
@@ -49,19 +49,52 @@ const Fan = memo(function Fan({ x, turn }: { x: number; turn: Ref<SVGGElement> }
   );
 });
 
-// The plate around the fans, with a strip in the color of the card.
-const Shroud = () => (
-  <>
-    <path d="M8 22L20 8H110L132 24L154 8H244L256 22V118L244 132H154L132 116L110 132H20L8 118Z" fill="#202225" stroke="#36393d" />
-    <path d="M132 58V82M18 20L26 12H52M246 120L238 128H212" className="mark" />
-  </>
-);
+// The plate around the fans, with a strip in the color of the card. Its halves slide apart when the card opens.
+const PLATE = ["M132 24L110 8H20L8 22V118L20 132H110L132 116", "M132 24L154 8H244L256 22V118L244 132H154L132 116"];
+const Half = ({ i, children }: { i: number; children: ReactNode }) => <g className={"half h" + i}>{children}</g>;
 
-export function GpuPicture({ gpu, fans }: { gpu: GPU; fans: Ref<SVGGElement>[] }) {
+// The inside. A drawing, not the plan of a real card: only how full the memory and the chip are comes from the readings.
+const CHIPS = [[62, 14], [100, 14], [138, 14], [176, 14], [214, 40], [214, 78], [176, 104], [138, 104], [100, 104], [62, 104], [24, 78], [24, 40]];
+const Inside = memo(function Inside({ used, own, util }: { used: number; own: number; util: number }) {
+  const n = CHIPS.length;
+  return (
+    <g className="inside">
+      <rect x={10} y={6} width={244} height={128} fill="#191b1d" stroke="#36393d" />
+      <path d="M96 54H50M96 86H50M168 54H214M168 86H214M112 40V36M126 40V36M140 40V36M154 40V36M112 100V104M126 100V104M140 100V104M154 100V104" stroke="#3f4247" />
+      <rect x={96} y={40} width={72} height={60} fill="#26282b" stroke="#4b4e53" />
+      <rect x={104} y={48} width={56} height={44} fill="#111213" />
+      <rect className="level core" x={104} y={48} width={56} height={44} style={{ transform: `scaleY(${util / 100})` }} />
+      <path d="M118 48V92M132 48V92M146 48V92M104 59H160M104 70H160M104 81H160" stroke="#191b1d" strokeWidth={1.5} />
+      {CHIPS.map(([x, y], k) => (
+        <g key={k} className="chip" style={{ "--k": k } as CSSProperties}>
+          <rect x={x} y={y} width={26} height={22} fill="#0f1011" stroke="#4b4e53" />
+          <rect className="all" x={x + 2} y={y + 2} width={22} height={18} style={{ transform: `scaleX(${Math.max(0, Math.min(1, used * n - k))})` }} />
+          <rect className="ours" x={x + 2} y={y + 2} width={22} height={18} style={{ transform: `scaleX(${Math.max(0, Math.min(1, own * n - k))})` }} />
+        </g>
+      ))}
+    </g>
+  );
+});
+
+const Heat = () => <g className="heat1">{[34, 68, 102, 162, 196, 230].map((x, i) => <path key={x} style={{ "--i": i } as CSSProperties} pathLength={100} d={`M${x} 132C${x - 12} 112 ${x + 12} 96 ${x} 74S${x + 12} 34 ${x} 6`} />)}</g>;
+
+export function GpuPicture({ gpu, own, hot, fans }: { gpu: GPU; own: number; hot: boolean; fans: Ref<SVGGElement>[] }) {
   // Server cards without a fan sensor have no fans at all, they get a heatsink.
-  if (!has(gpu.fan) && !gpu.lost && !/GeForce|TITAN/i.test(gpu.name))
-    return Array.from({ length: 29 }, (_, i) => <rect key={i} x={21 + i * 7.8} y={24} width={3.4} height={92} fill="#3a3c40" />);
-  return <><Shroud /><Fan x={70} turn={fans[0]} /><Fan x={194} turn={fans[1]} /></>;
+  const bare = !has(gpu.fan) && !gpu.lost && !/GeForce|TITAN/i.test(gpu.name);
+  return (
+    <>
+      <Inside used={has(gpu.memUsed) && has(gpu.memTotal) ? gpu.memUsed / gpu.memTotal : 0} own={own} util={gpu.util ?? 0} />
+      {[0, 1].map(i => (
+        <Half key={i} i={i}>
+          <path d={PLATE[i] + "Z"} fill="#202225" /><path d={PLATE[i]} fill="none" stroke="#36393d" />
+          {bare ? Array.from({ length: 14 }, (_, k) => <rect key={k} x={i * 118 + 18 + k * 7.8} y={24} width={3.4} height={92} fill="#3a3c40" />)
+            : <g className="deep"><Fan x={i ? 194 : 70} turn={fans[i]} /></g>}
+          <path d={i ? "M246 120L238 128H212" : "M132 58V82M18 20L26 12H52"} className="mark" />
+        </Half>
+      ))}
+      {hot && <Heat />}
+    </>
+  );
 }
 
 export function CpuPicture({ util }: { util: number }) {

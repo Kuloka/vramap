@@ -48,7 +48,7 @@ const onLine = (h, id) => h.p.eval(`(()=>{const e=document.querySelector('[data-
 
 try {
   await record("board", async h => { await h.p.goto(base + "?demo#tour"); await h.p.until("document.querySelector('.card')"); await sleep(700); }, async h => {
-    await h.wait(5600); await h.to('[data-id="sim0"]'); await h.wait(900); await h.to('[data-id="sim2"]'); await h.wait(900); await h.press("text:Card lost"); await h.wait(2600); await h.press("text:Working"); await h.wait(3600);
+    await h.wait(7600); await h.to('[data-id="sim2"]'); await h.wait(1000); await h.press("text:Card lost"); await h.wait(2300); await h.press("text:Working"); await h.wait(5200);
   });
   // The picture that a link to the project shows, 1280 by 640. GitHub takes it by hand: Settings, Social preview.
   if (!only.length || only.includes("social")) {
