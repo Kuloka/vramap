@@ -84,7 +84,7 @@ const checks = {
   },
   async "what happened: a fault is written down, its record, the reason in the simulation"() {
     const p = await c.page(), pic = n => process.env.SHOTS ? p.shot(path.join(process.env.SHOTS, n + ".png")) : null; await p.goto(base + "?demo"); await p.until("document.querySelector('.card')");
-    await p.eval("document.querySelectorAll('#scenes button')[1].click()"); await p.until("document.querySelector('.hot')"); await p.click("#historyBtn"); await sleep(400); await p.until(`${text("#why")}.includes("slowed down by heat")`); await pic("why");
+    await p.eval("document.querySelectorAll('#scenes button')[1].click()"); await p.until("document.querySelector('.hot')"); await p.click("#historyBtn"); await sleep(400); await p.until(`${text("#why")}.includes("GPU 1 was slowed down by heat")`); await pic("why");
     await p.until(`${text("#troubles")}.includes("overheated")`); await p.click("#troubles .known button"); await p.until(`${text("#tape h3")}.includes("overheated")`); await pic("record");
     const time = await p.eval(text("#tape figcaption b")); await p.eval("document.querySelector('#tape input').focus()"); for (let i = 0; i < 5; i++) await p.key("ArrowLeft"); await p.until(`${text("#tape figcaption b")}!==${JSON.stringify(time)}`, "the keyboard moves the moment");
     await p.eval("document.querySelectorAll('.kinds button')[2].click()"); await p.until("document.querySelectorAll('.kinds button')[2].getAttribute('aria-pressed')==='true'");

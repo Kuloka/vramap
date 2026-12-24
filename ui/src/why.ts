@@ -39,9 +39,10 @@ export function why(s: Whole, all: Sample[]): Why {
   const left = m.layersTotal ? m.layersTotal - m.layersOnGpu : 0, outside = m.layersTotal ? left > 0 : cpu > Math.max(512, total * .05);
   if (outside) out.push({ key: "ram", v: { mib: cpu, layers: left, total: m.layersTotal } });
 
+  // Heat of the last minute of work, or heat that is there right now.
   for (const g of cards) {
-    const seen = work.map(x => of(x, g.id)).filter(c => !!c), hot = seen.filter(c => c.hot);
-    if (seen.length > 1 && hot.length >= seen.length * .2) out.push({ key: "hot", card: g.id, index: g.index, v: { share: Math.round(hot.length / seen.length * 100), clock: middle(known(hot.map(c => c.clock))) ?? 0, max: g.clockMax ?? 0, temp: Math.max(...known(hot.map(c => c.temp)), 0) } });
+    const seen = work.slice(-60).map(x => of(x, g.id)).filter(c => !!c), hot = seen.filter(c => c.hot);
+    if (seen.length > 1 && (hot.length >= seen.length * .2 || seen.slice(-2).every(c => c.hot))) out.push({ key: "hot", card: g.id, index: g.index, v: { share: Math.round(hot.length / seen.length * 100), clock: middle(known(hot.map(c => c.clock))) ?? 0, max: g.clockMax ?? 0, temp: Math.max(...known(hot.map(c => c.temp)), 0) } });
   }
   for (const g of cards) if (g.memUsed && g.memTotal && g.memUsed / g.memTotal > .97) out.push({ key: "full", card: g.id, index: g.index, v: { used: g.memUsed, total: g.memTotal } });
   if (ours) for (const g of cards) {

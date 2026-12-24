@@ -21,6 +21,7 @@ test("finds what slows the model down, with its numbers", () => {
   const hot = why(two, tape(20, i => ({ cards: [card(0), card(1, i % 2 ? { hot: true, clock: 800, temp: 91 } : {})] }))).findings;
   assert.deepEqual(hot, [{ key: "hot", card: "g1", index: 1, v: { share: 50, clock: 800, max: 2100, temp: 91 } }]);
   assert.deepEqual(keys(two, tape(20, i => ({ cards: [card(0, i === 3 ? { hot: true } : {}), card(1)] }))), [], "one second of heat is no reason");
+  assert.deepEqual(keys(two, tape(300, i => ({ cards: [card(0, i > 297 ? { hot: true } : {}), card(1)] }))), ["hot0"], "heat that has just begun is lost in the minutes before");
   assert.deepEqual(keys(state([gpu(0, { memUsed: 24300 }), gpu(1)]), []), ["full0"]);
 });
 
