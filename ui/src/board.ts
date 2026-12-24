@@ -52,8 +52,6 @@ class Node {
   cut = 0; pace = 0;
   /** When a layer has arrived, and when a word was here. */
   got = 0; lit = 0;
-  /** Until when the card shows its inside, 0 when it is closed. */
-  open = 0;
   /** How the card leans towards the pointer, -1 to 1, and where it is going. */
   lean: Point = [0, 0]; aim: Point = [0, 0];
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
@@ -135,7 +133,7 @@ export class Board {
     else if (!first) this.fly(old.filter(p => !this.node(p.id).gpu?.lost), true, 0);
   }
   private fly(places: readonly Place[], back: boolean, wait: number) {
-    for (const b of this.bits) { b.e.remove(); if (b.to.open) b.to.open = 1; }
+    for (const b of this.bits) b.e.remove();
     this.bits = [];
     const sum = places.reduce((a, p) => a + p.weights, 0);
     if (!this.sky || !sum || this.still.matches || document.hidden) return;
@@ -148,8 +146,6 @@ export class Board {
         e.setAttribute("fill", p.color); e.style.display = "none";
         this.sky.append(e);
         const to = this.node(p.id), born = performance.now() + wait + i * 30;
-        // The card opens before its first layer comes and stays open until the last one is in the memory.
-        if (to.gpu && to.open !== Infinity) { to.open = Infinity; to.card?.setAttribute("data-open", ""); to.card?.style.setProperty("--land", back ? "0s" : (wait + i * 30 + FLIGHT * .8) / 1000 + "s"); }
         this.bits.push({ e, to, born });
       }
     }
@@ -174,10 +170,8 @@ export class Board {
       b.e.remove();
       const end = back ? this.node("model") : b.to;
       end.got = now; end.card?.setAttribute("data-got", "");
-      if (b.to.open) b.to.open = now + (back ? 300 : 1300);
       return false;
     });
-    for (const n of this.shown) if (n.open && now > n.open) { n.open = 0; n.card?.removeAttribute("data-open"); }
     for (const n of this.shown) if (n.got && now - n.got > 220) { n.got = 0; n.card?.removeAttribute("data-got"); }
   }
 

@@ -53,16 +53,14 @@ const checks = {
     const t = await c.page(); await t.goto(base + "?demo#tour"); await t.until("document.querySelector('.card')"); assert.match(await t.eval("document.querySelector('[data-id=model]').innerText"), /Idle/); await t.until("document.querySelector('[data-id=model]').innerText.includes('Llama')");
     return p;
   },
-  async "a card opens for its layers and on a click, words go through the cards, a card leans to the mouse"() {
-    const p = await c.page(), opened = "document.querySelectorAll('.card[data-open]').length", gone = "new DOMMatrix(getComputedStyle(document.querySelector('[data-id=sim0] .h0')).transform).e", mouse = (x, y) => p.s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-    await p.goto(base + "?demo"); await p.until("document.querySelector('.card')"); await p.until(opened + "===3", "open cards"); await p.until(opened + "===0", "closed cards"); await p.until(gone + "===0");
+  async "words go through the cards, a card leans to the mouse, hot air over a hot card"() {
+    const p = await c.page(), mouse = (x, y) => p.s("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await p.goto(base + "?demo"); await p.until("document.querySelector('.card')");
     await p.until("document.querySelector('.spark')", "a word on its way"); await p.until("document.querySelector('.card[data-lit]')", "a word in a card");
-    // Eight of ten parts of the memory hold the model, so the first chip is full of it and the last one is empty.
-    await p.eval("document.querySelector('[data-id=sim0]').click()"); await p.until(gone + "<-100", "the open card"); const chip = k => p.eval(`document.querySelectorAll('[data-id=sim0] .ours')[${k}].style.transform`); assert.equal(await chip(0), "scaleX(1)"); assert.equal(await chip(11), "scaleX(0)"); await p.key("Escape"); await p.until(gone + "===0");
     const [x, y] = await p.eval("(()=>{const r=document.querySelector('[data-id=sim1]').getBoundingClientRect();return[r.x+r.width*.9,r.y+r.height*.2]})()"), lean = "document.querySelector('[data-id=sim1]').style.transform";
     await mouse(x, y); await p.until(lean + ".includes('rotateY')"); await mouse(300, 700); await p.until(lean + "===''");
     await p.click("text:Fan failed"); await p.until("document.querySelector('.card.hot .heat1')", "hot air"); if (process.env.SHOTS) { await sleep(900); await p.shot(path.join(process.env.SHOTS, "hot.png")); }
-    const q = await c.page({ still: true }); await q.goto(base + "?demo"); await q.until("document.querySelector('.card')"); await sleep(1500); assert.equal(await q.eval(opened + "+document.querySelectorAll('.spark').length"), 0);
+    const q = await c.page({ still: true }); await q.goto(base + "?demo"); await q.until("document.querySelector('.card')"); await sleep(1500); assert.equal(await q.eval("document.querySelectorAll('.spark').length"), 0);
     return p;
   },
   async "a long message in the header stays clear of the buttons"() {
