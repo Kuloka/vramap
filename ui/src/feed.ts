@@ -27,6 +27,19 @@ class Feed {
     this.demo.read(location.hash.slice(1));
     for (let i = 300; i >= 0; i--) { const s = { ...this.demo.step(), time: Date.now() - i * 1000 }; this.early.push(s); if (i < 61) this.accept(s); }
     if (this.demo.lab.wire === "stopped") this.offline();
+    if (location.hash === "#tour") { this.demo.scene = "idle"; for (let i = 0; i < 12; i++) this.accept(this.demo.step()); }
+  }
+
+  /** The landing page shows the board playing by itself: a model arrives, a card drops out and comes back. The first touch ends it. */
+  private tour() {
+    if (location.hash !== "#tour") return () => { };
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, play = [["ok", 9000], ["lost", 5500], ["ok", 8500], ["hot", 8000], ["ok", 6000], ["idle", 4500]] as const;
+    let i = 0, timer: ReturnType<typeof setTimeout>;
+    const next = () => { const [scene, ms] = play[i++ % play.length]; this.demo.scene = scene; this.tick(); if (!still) timer = setTimeout(next, ms); };
+    const end = () => { clearTimeout(timer); removeEventListener("pointerdown", end, true); removeEventListener("keydown", end, true); };
+    timer = setTimeout(next, still ? 0 : 1800);
+    addEventListener("pointerdown", end, true); addEventListener("keydown", end, true);
+    return end;
   }
 
   /** One second of the simulation. */
@@ -39,11 +52,11 @@ class Feed {
   /** Starts the updates and returns a function that stops them. */
   start() {
     if (isDemo) {
-      const timer = setInterval(this.tick, 1000);
+      const timer = setInterval(this.tick, 1000), end = this.tour();
       // A link to another server can be pasted into the same tab.
       const linked = () => { if (location.hash.slice(1) !== this.demo.code && this.demo.read(location.hash.slice(1))) this.tick(); };
       addEventListener("hashchange", linked);
-      return () => { clearInterval(timer); removeEventListener("hashchange", linked); };
+      return () => { clearInterval(timer); end(); removeEventListener("hashchange", linked); };
     }
     const es = new EventSource("api/events");
     es.onmessage = e => this.accept(JSON.parse(e.data) as State);

@@ -32,12 +32,19 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
       <svg viewBox="0 0 264 140" aria-hidden="true">{children}</svg>
       <div className="body">
         <div className="head"><Icon kind={kind} name={model} /><div className="name">{name}</div></div>
-        <div className="big">{big}</div>
+        <div className="big"><Digits text={big} /></div>
         <div className="sub">{sub}</div>
       </div>
       {mem !== undefined && <div className="mem"><i style={{ width: mem + "%" }} /></div>}
     </div>
   );
+}
+
+/** A number whose digits roll to the next value. The text itself stays in the page, the rolling one is drawn over it. */
+function Digits({ text }: { text: string }) {
+  const all = [...text];
+  // Counted from the end: 99 becomes 100 without the last digits changing places.
+  return all.map((c, i) => c >= "0" && c <= "9" ? <span key={all.length - i} className="digit" style={{ "--d": -Number(c) + "em" } as CSSProperties}>{c}</span> : c);
 }
 
 /** A line from a motherboard to a card. board.ts writes its shape, the light and the place of the label. */

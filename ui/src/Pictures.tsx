@@ -92,12 +92,12 @@ export function ModelPicture({ state }: { state: State }) {
   const count = 48, devices = state.model?.devices ?? [], sum = devices.reduce((a, d) => a + d.weights, 0);
   let acc = 0, k = 0;
   return Array.from({ length: count }, (_, i) => {
-    let fill = "#2b2d30";
+    let fill = "#2b2d30", at: string | undefined;
     if (sum) {
       while (k < devices.length - 1 && (i + .5) / count > (acc + devices[k].weights) / sum) acc += devices[k++].weights;
       const g = state.gpus.find(g => g.index === devices[k].gpu);
-      fill = g ? colorOf(state, g) : "#55585d";
+      fill = g ? colorOf(state, g) : "#55585d"; at = g?.id ?? "ram";
     }
-    return <rect key={i} className="layer" style={{ animationDelay: i * 28 + "ms" }} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
+    return <rect key={i} className="layer" data-at={at} style={{ animationDelay: i * 28 + "ms", transitionDelay: `${i * 12}ms, 0s, 0s` }} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
   });
 }

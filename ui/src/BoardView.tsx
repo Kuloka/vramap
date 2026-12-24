@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { Backdrop } from "./Backdrop";
-import { board } from "./board";
+import { board, type Place } from "./board";
 import { Card, Grip, Line } from "./Card";
 import { ExtraCard } from "./Extra";
 import { extras } from "./extras";
@@ -10,6 +10,16 @@ import type { Target } from "./menus";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
 import { setup } from "./setup";
 import type { Lang, Text } from "./text";
+
+/** The parts of the model with the card each one lies on. A part without a card is in the memory of the computer. */
+function places(s: Whole): Place[] {
+  return (s.model?.devices ?? []).flatMap(d => {
+    const g = s.gpus.find(g => !g.at && g.index === d.gpu);
+    return g ? [{ id: g.id, weights: d.weights, color: colorOf(s, g) }] : d.gpu < 0 ? [{ id: "ram", weights: d.weights, color: "#777a80" }] : [];
+  });
+}
+/** The card under the pointer, or the card of the layer under it. */
+const under = (e: { target: EventTarget }) => { const at = e.target as Element; return at.closest<SVGElement>(".layer")?.dataset.at ?? at.closest<HTMLElement>(".card")?.dataset.id ?? null; };
 
 interface Props {
   state: Whole | null;
@@ -27,7 +37,7 @@ export function BoardView(props: Props) {
   const machine = state?.machine ?? "", all = useSyncExternalStore(extras.subscribe, extras.snapshot), more = useMemo(() => all.filter(e => (e.at ?? "") === machine), [all, machine]);
   const old = state?.mains[0].old;
   // Before the browser paints, so new cards never flash in the corner.
-  useLayoutEffect(() => { if (state) { board.sync(state.gpus, state.mains, machine); board.setExtras(more.map(e => e.id)); } }, [state, more, machine]);
+  useLayoutEffect(() => { if (state) { board.sync(state.gpus, state.mains, machine); board.setExtras(more.map(e => e.id)); board.model(state.model?.name ?? "", places(state)); } }, [state, more, machine]);
   useEffect(() => board.start(), []);
   useEffect(() => {
     // React adds wheel listeners as passive, and a passive one cannot stop the page from zooming.
@@ -63,8 +73,8 @@ export function BoardView(props: Props) {
     <div id="space" ref={space} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <Backdrop />
       <div id="world" className={old ? "old" : ""} ref={board.worldRef}>
-        <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
-        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onMenu={props.onMenu} />)}</div>
+        <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}<g id="sky" ref={board.skyRef} /></svg>
+        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""} onPointerOver={e => board.look(under(e))} onPointerLeave={() => board.look(null)} onFocus={e => board.look(under(e))} onBlur={() => board.look(null)}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onMenu={props.onMenu} />)}</div>
       </div>
     </div>
   );

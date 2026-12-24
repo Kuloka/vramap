@@ -11,7 +11,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 #lines{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}
 #lines path{fill:none;stroke:var(--c,var(--line));stroke-width:1.75}
 #lines .run{stroke:var(--text);stroke-width:2.5;stroke-linecap:round}
-#lines .lost path{stroke:var(--line);stroke-dasharray:4 7}
+#lines .lost path{stroke:var(--line)}#lines .lost path:not(.run,.hit){stroke-linecap:round}#sky{pointer-events:none}#lines g[data-dim]{opacity:.28}.layer{pointer-events:all;stroke:transparent;stroke-width:2}.card[data-look] .layer:not([data-lit]){opacity:.22}.layer[data-lit]{transform:translateY(-6px)}.card[data-near],.card[data-got]{outline-color:var(--c,#8b8e94)}
+.digit{position:relative;display:inline-block;height:1em;line-height:1;overflow:hidden;vertical-align:top;-webkit-text-fill-color:transparent}.digit::before{content:"0\a 1\a 2\a 3\a 4\a 5\a 6\a 7\a 8\a 9";white-space:pre;position:absolute;left:0;top:0;translate:0 var(--d);-webkit-text-fill-color:currentColor}
 #lines .hot path:not(.run){stroke:var(--hot)}#lines .narrow path:not(.run){stroke:var(--warn)}
 #lines text{font:400 14px Golos,"PingFang SC","Microsoft YaHei","Noto Sans SC","Noto Sans CJK SC",sans-serif;fill:var(--mute);text-anchor:middle;dominant-baseline:central;stroke:var(--bg);stroke-width:14;stroke-linejoin:round;paint-order:stroke}
 #lines .hot text{fill:var(--hot)}#lines .narrow text{fill:var(--warn)}
@@ -134,15 +135,16 @@ textarea{flex:1;min-width:0;resize:none;font:inherit;color:var(--text);backgroun
 .slide{display:grid;grid-template-columns:auto minmax(0,1fr) 46px;gap:10px 14px;align-items:center;color:var(--mute)}.slide span{text-align:right;color:var(--text)}.slide input{width:100%;margin:0}.says{justify-content:flex-start;align-items:flex-start;width:100%;padding:4px 0;min-height:28px;color:var(--warn);text-align:left;white-space:normal}.says .glyph{margin-top:2px}.says.hot{color:var(--hot)}.says:hover{color:var(--text)}
 /* Motion. Nothing here is a reading, and all of it is off for those who asked for less motion. */
 @media(prefers-reduced-motion:no-preference){
-@keyframes rise{from{opacity:0;translate:0 14px;scale:.975}}@keyframes fade{from{opacity:0}}@keyframes draw{from{stroke-dasharray:0 900}to{stroke-dasharray:900 0}}@keyframes grow{from{width:0}}
+@keyframes rise{from{opacity:0;translate:0 14px;scale:.975}}@keyframes fade{from{opacity:0}}@keyframes line{from{stroke-dasharray:0 900}to{stroke-dasharray:900 0}}@keyframes grow{from{width:0}}
 @keyframes side{from{opacity:0;translate:18px 0}}@keyframes wave{35%{opacity:.25}70%{opacity:1}}@keyframes blink{50%{opacity:0}}@keyframes bar{50%{scale:1 .25}}@keyframes alarm{50%{outline-color:var(--edge)}}@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 button,select,textarea,input{transition:color .15s,background-color .15s,border-color .15s,scale .12s}button:active{scale:.96}
 .card{animation:rise .5s cubic-bezier(.2,.9,.25,1) backwards;transition:outline-color .2s,scale .18s cubic-bezier(.2,.9,.25,1)}.card:hover{outline-color:#4b4e53}.card.sel,.card.sel:hover{outline-color:var(--c,#8b8e94)}.card[data-lift]{scale:1.035;z-index:1;outline-color:#8b8e94;cursor:grabbing}
 .card:nth-child(2),.card:nth-child(3){animation-delay:.07s}.card:nth-child(n+4){animation-delay:.14s}.card:nth-child(n+6){animation-delay:.21s}.card:nth-child(n+8){animation-delay:.28s}
 .card.hot:not(.sel){outline-color:var(--hot);animation:rise .5s backwards,alarm 1.6s 1s ease-in-out infinite}
-#lines path:not(.run){animation:draw 1.1s .3s ease-out backwards}#lines text{animation:fade .4s .7s backwards}
+#lines path:not(.run,.hit){animation:line 1.1s .3s ease-out backwards}#lines text{animation:fade .4s .7s backwards}
 .level{transform-box:fill-box;transform-origin:bottom;transition:transform .9s cubic-bezier(.3,.7,.3,1)}.mem i,#panel .meter i,.fit .meter i,.cards b{animation:grow .7s cubic-bezier(.2,.8,.3,1) backwards;transition:width .8s cubic-bezier(.3,.7,.3,1)}
-.card[data-talk] .layer{animation:wave 1.35s linear infinite}
+.digit::before{transition:translate .55s cubic-bezier(.3,.8,.3,1)}.layer{transition:fill .4s,opacity .18s,transform .22s cubic-bezier(.2,.9,.25,1)}#lines g{transition:opacity .2s}.card.lost{animation:jolt .5s ease-out}@keyframes jolt{20%{rotate:-1.4deg;translate:0 5px}50%{rotate:.7deg}75%{rotate:-.3deg}}
+.card[data-talk]:not([data-look]) .layer{animation:wave 1.35s linear infinite}
 #panel{animation:side .28s cubic-bezier(.2,.9,.25,1)}#panel.west{animation-name:rise}dialog[open],.float{animation:rise .26s cubic-bezier(.2,.9,.25,1)}dialog[open]::backdrop{animation:fade .2s}
 .map div{animation:wipe .6s cubic-bezier(.3,.7,.3,1) backwards}.map div:nth-child(3n+2){animation-delay:.05s}.map div:nth-child(3n){animation-delay:.1s}.look canvas{animation:fade .4s}
 #world{transition:opacity .6s}.say1{animation:rise .4s cubic-bezier(.2,.9,.25,1)}.steps{animation:side1 .4s cubic-bezier(.2,.9,.25,1)}@keyframes side1{from{translate:-60px 0;opacity:0}}.map1 .wire{stroke-dasharray:100;animation:draw 1s calc(var(--i)*.12s) cubic-bezier(.5,0,.2,1) backwards}@keyframes draw{from{stroke-dashoffset:100}}.map1 .end{animation:fade .4s calc(.7s + var(--i)*.12s) backwards}.map1 .spark{animation:spark 3.2s calc(1.2s + var(--i)*.7s) linear infinite backwards}@keyframes spark{from{stroke-dashoffset:5;opacity:1}to{stroke-dashoffset:-100;opacity:1}}

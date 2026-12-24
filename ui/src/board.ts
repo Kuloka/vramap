@@ -8,6 +8,25 @@ import { storage } from "./storage";
 export const W = 264, H = 208;
 const COL = 470, SIDE = W / 2 + 16;
 type Point = [x: number, y: number];
+/** A cubic curve: its start, two handles and its end. */
+type Curve = [Point, Point, Point, Point];
+
+const mix = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const straight = (a: Point, b: Point): Curve => [a, mix(a, b, 1 / 3), mix(a, b, 2 / 3), b];
+const turned = ([a, b, c, d]: Curve): Curve => [d, c, b, a];
+/** De Casteljau with its own t on every level: the same three t give a point, different ones the handles of a part. */
+const along = ([a, b, c, d]: Curve, t: number, u = t, v = t) => {
+  const p = mix(b, c, t);
+  return mix(mix(mix(a, b, t), p, u), mix(p, mix(c, d, t), u), v);
+};
+const part = (c: Curve, t: number, u: number): Curve => [along(c, t), along(c, t, t, u), along(c, t, u, u), along(c, u)];
+const draw = ([a, b, c, d]: Curve) => `M${a}C${b} ${c} ${d}`;
+
+/** Where a part of the model lies: a card, or "ram" for what the processor counts. */
+export interface Place { id: string; weights: number; color: string }
+/** One layer on its way between the model and a card. */
+interface Bit { e: SVGRectElement; to: Node; born: number }
+const FLIGHT = 1150, BITS = 48;
 
 /** One card on the board with its elements. Ref callbacks are made once, so React does not detach them on every render. */
 class Node {
@@ -23,6 +42,13 @@ class Node {
   /** A wide invisible line, easy to grab. */
   hit: SVGPathElement | null = null;
   fans: [SVGGElement | null, SVGGElement | null] = [null, null];
+  /** The line as it is drawn, without a break, and where it starts when it first goes straight. */
+  curve: Curve | null = null;
+  lead: Point | null = null;
+  /** How far the line is torn, 0 to 1, and how fast it moves. A spring, so the loose ends swing. */
+  cut = 0; pace = 0;
+  /** When a layer has arrived. */
+  got = 0;
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
   readonly pathRef = (e: SVGPathElement | null) => { this.path = e; };
   readonly runRef = (e: SVGPathElement | null) => { this.run = e; };
@@ -64,6 +90,11 @@ export class Board {
   private touched = false;
   private dirty = false;
   private last = 0;
+  private sky: SVGGElement | null = null;
+  private bits: Bit[] = [];
+  private places: readonly Place[] = [];
+  private placed = "";
+  private near: string | null = null;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor() {
@@ -81,6 +112,72 @@ export class Board {
   worldRef = (e: HTMLElement | null) => { this.world = e; };
   backdropRef = (e: SVGSVGElement | null) => { this.backdrop = e; };
   tileRef = (e: SVGPatternElement | null) => { this.tile = e; };
+
+  skyRef = (e: SVGGElement | null) => { this.sky = e; if (!e) this.bits = []; };
+
+  /** Tells where the model lies now. When that changes, its layers fly to the cards, or back when it leaves. */
+  model(name: string, places: readonly Place[]) {
+    const key = this.machine + JSON.stringify([name, places.map(p => [p.id, Math.round(p.weights)])]);
+    if (key === this.placed) return this.look(this.near);
+    const first = !this.placed, old = this.places;
+    this.placed = key; this.places = places;
+    this.look(this.near);
+    if (places.length) this.fly(places, false, first ? 900 : 0);
+    else if (!first) this.fly(old.filter(p => !this.node(p.id).gpu?.lost), true, 0);
+  }
+  private fly(places: readonly Place[], back: boolean, wait: number) {
+    for (const b of this.bits) b.e.remove();
+    this.bits = [];
+    const sum = places.reduce((a, p) => a + p.weights, 0);
+    if (!this.sky || !sum || this.still.matches || document.hidden) return;
+    let i = 0, till = 0;
+    for (const p of places) {
+      till += p.weights / sum * BITS;
+      for (; i < Math.round(till); i++) {
+        const e = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        e.setAttribute("x", "-1.7"); e.setAttribute("y", "-11"); e.setAttribute("width", "3.4"); e.setAttribute("height", "22");
+        e.setAttribute("fill", p.color); e.style.display = "none";
+        this.sky.append(e);
+        this.bits.push({ e, to: this.node(p.id), born: performance.now() + wait + i * 30 });
+      }
+    }
+    if (back) for (const b of this.bits) b.e.dataset.back = "";
+  }
+  /** From the model over the motherboard to a card, through the same lines the user sees. */
+  private route(to: Node, k: number): Point | null {
+    const m = this.node("model").curve, c = to.curve;
+    if (!m || !c) return null;
+    const start = to.lead ?? c[0], way = [turned(m), straight(m[0], start), ...to.lead ? [straight(to.lead, c[0])] : [], c];
+    const long = way.map(w => Math.hypot(w[3][0] - w[0][0], w[3][1] - w[0][1])), all = long.reduce((a, b) => a + b, 0);
+    let d = k * all;
+    for (let i = 0; i < way.length; i++) { if (d <= long[i] || i === way.length - 1) return along(way[i], long[i] ? Math.min(1, d / long[i]) : 1); d -= long[i]; }
+    return null;
+  }
+  private flying(now: number) {
+    if (this.bits.length) this.bits = this.bits.filter(b => {
+      const age = (now - b.born) / FLIGHT, back = "back" in b.e.dataset;
+      if (age < 0) return true;
+      const k = age * age * (3 - 2 * age), p = age < 1 ? this.route(b.to, back ? 1 - k : k) : null;
+      if (p) { b.e.style.display = ""; b.e.setAttribute("transform", `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`); return true; }
+      b.e.remove();
+      const end = back ? this.node("model") : b.to;
+      end.got = now; end.card?.setAttribute("data-got", "");
+      return false;
+    });
+    for (const n of this.shown) if (n.got && now - n.got > 220) { n.got = 0; n.card?.removeAttribute("data-got"); }
+  }
+
+  /** The pointer is on a card or on a layer: what belongs together stands out, the rest steps back. */
+  look(id: string | null) {
+    this.near = id;
+    const strip = this.node("model").card, on = id !== null && this.places.some(p => p.id === id);
+    strip?.toggleAttribute("data-look", on);
+    for (const e of strip?.querySelectorAll<SVGRectElement>(".layer") ?? []) e.toggleAttribute("data-lit", on && e.dataset.at === id);
+    for (const n of this.all.values()) {
+      n.card?.toggleAttribute("data-near", on && n.id === id);
+      n.path?.parentElement?.toggleAttribute("data-dim", on && n.id !== id && n.id !== "model");
+    }
+  }
 
   node(id: string) {
     let n = this.all.get(id);
@@ -269,30 +366,52 @@ export class Board {
       // A held line starts at the pointer: as if a motherboard of no size stood there.
       const held = pull?.n === n && !pull.over ? pull : null, c = held ? { x: held.x - W / 2, y: held.y - H / 2 } : pull?.n === n ? pull.over! : this.node(n.gpu ? this.hostOf(n.gpu) : "cpu");
       const dx = n.x - c.x, dy = n.y - c.y;
-      let a: Point, b: Point, d: string;
+      let a: Point, b: Point, c1: Point, c2: Point;
+      n.lead = null;
       if (held) {
         const s = Math.sign(dx) || 1, k = Math.max(40, Math.abs(dx) / 2 - W / 4) * s;
         a = [held.x, held.y]; b = [n.x + (s > 0 ? 0 : W), n.y + H / 2];
-        d = `M${a}C${a[0] + k} ${a[1]} ${b[0] - k} ${b[1]} ${b}`;
+        c1 = [a[0] + k, a[1]]; c2 = [b[0] - k, b[1]];
       } else if (this.tall && n.gpu && dy > H) {
         // Down between the two columns, then into the card from above. Each line has its own place in the gap.
         const off = this.gpus.indexOf(n.gpu) * 4 - (this.gpus.length - 1) * 2;
-        a = [c.x + W / 2 + off, c.y + H]; b = [n.x + W / 2, n.y];
-        d = `M${a}V${b[1] - 74}C${a[0]} ${b[1] - 14} ${b[0]} ${b[1] - 60} ${b}`;
-        a = [a[0], b[1] - 74];
+        b = [n.x + W / 2, n.y]; a = [c.x + W / 2 + off, b[1] - 74]; n.lead = [a[0], c.y + H];
+        c1 = [a[0], b[1] - 14]; c2 = [b[0], b[1] - 60];
       } else if (Math.abs(dx) > W) {
         const s = Math.sign(dx);
         a = [c.x + (s > 0 ? W : 0), c.y + H / 2]; b = [n.x + (s > 0 ? 0 : W), n.y + H / 2];
         const k = Math.max(50, Math.abs(b[0] - a[0]) / 2) * s;
-        d = `M${a}C${a[0] + k} ${a[1]} ${b[0] - k} ${b[1]} ${b}`;
+        c1 = [a[0] + k, a[1]]; c2 = [b[0] - k, b[1]];
       } else {
         const s = Math.sign(dy) || 1;
         a = [c.x + W / 2, c.y + (s > 0 ? H : 0)]; b = [n.x + W / 2, n.y + (s > 0 ? 0 : H)];
         const k = Math.max(30, Math.abs(b[1] - a[1]) / 2) * s;
-        d = `M${a}C${a[0]} ${a[1] + k} ${b[0]} ${b[1] - k} ${b}`;
+        c1 = [a[0], a[1] + k]; c2 = [b[0], b[1] - k];
       }
-      n.path.setAttribute("d", d); n.run.setAttribute("d", d); n.hit?.setAttribute("d", d);
+      n.curve = [a, c1, c2, b];
+      const lead = n.lead ? `M${n.lead}L${a}` : "", d = lead + draw(n.curve);
+      n.path.setAttribute("d", n.cut > .002 && !held ? lead + this.torn(n) : d); n.run.setAttribute("d", d); n.hit?.setAttribute("d", d);
       n.label.setAttribute("x", String((a[0] + b[0]) / 2)); n.label.setAttribute("y", String((a[1] + b[1]) / 2));
+    }
+  }
+
+  /** Two loose ends instead of a line. They hang down, and swing while the spring is moving. */
+  private torn(n: Node) {
+    const gap = .2 * Math.min(1.25, n.cut), sag = 52 * n.cut, one = part(n.curve!, 0, .5 - gap), two = part(n.curve!, .5 + gap, 1);
+    one[3] = [one[3][0] - sag * .3, one[3][1] + sag]; one[2] = [one[2][0] + sag * .12, one[2][1] + sag * .2];
+    two[0] = [two[0][0] + sag * .3, two[0][1] + sag * .8]; two[1] = [two[1][0] - sag * .12, two[1][1] + sag * .15];
+    return draw(one) + draw(two);
+  }
+  private tear(dt: number) {
+    for (const n of this.shown) {
+      const goal = n.gpu?.lost ? 1 : 0;
+      if (n.cut === goal && !n.pace) continue;
+      if (this.still.matches) { n.cut = goal; n.pace = 0; } else {
+        // Torn it swings for a moment, joined again it closes without going past zero.
+        n.pace += ((goal - n.cut) * 210 - n.pace * (goal ? 9 : 24)) * dt; n.cut = Math.max(0, n.cut + n.pace * dt);
+        if (Math.abs(goal - n.cut) < .003 && Math.abs(n.pace) < .03) { n.cut = goal; n.pace = 0; }
+      }
+      this.dirty = true;
     }
   }
 
@@ -328,8 +447,9 @@ export class Board {
       if (Math.abs(n.to[0] - n.x) + Math.abs(n.to[1] - n.y) < .5) { [n.x, n.y] = n.to; n.to = null; }
       this.dirty = true;
     }
+    this.tear(dt);
     if (this.dirty) this.paint();
-    this.talking(dt);
+    this.flying(now); this.talking(dt);
     for (const n of this.shown) {
       const g = n.gpu, run = n.run;
       if (n.id === "model") continue;

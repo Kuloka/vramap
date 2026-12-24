@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#111213">
 <meta name="description" content="A live board for a home AI server. See every GPU, which model layers it holds and the weights inside a GGUF file.">
 <title>vramap</title>
+<meta property="og:title" content="vramap, a live map of your AI server">
+<meta property="og:description" content="Every GPU, the model layers it holds, heat and memory on one live board. Free, open source, nothing leaves your computer.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://kuloka.github.io/vramap/media/social.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23111213' d='M0 0h16v16H0z'/%3E%3Cpath stroke='%23ececec' fill='none' d='M4 3C10 3 6 13 12 13'/%3E%3Cpath fill='%23ececec' d='M1 1h4v4H1zM11 11h4v4h-4z'/%3E%3C/svg%3E">
 <style>
 @font-face{font-family:Golos;font-weight:400 900;src:url(golos-latin.woff2) format("woff2")}
@@ -42,6 +47,9 @@ pre{margin:0 0 22px;padding:14px 16px;background:var(--card);border:1px solid va
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 56px}
 footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:44px;margin-top:104px;font-size:15px;color:var(--mute)}
 @media(max-width:760px){header,main,footer{padding-left:18px;padding-right:18px}header{gap:10px}header>a{display:none}h1{margin-top:36px}section{margin-top:72px}dl div,.two{grid-template-columns:minmax(0,1fr)}.demo{height:560px}.demo button{align-items:center;padding:0}}
+main>.demo{width:min(1480px,calc(100vw - 56px));margin-left:50%;transform:translateX(-50%)}
+@media(min-width:960px){.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 56px;align-items:start}.hero h1{margin:40px 0 0;font-size:clamp(40px,4.6vw,58px)}.hero .lead{font-size:18px;margin-top:46px}.hero .get{margin:20px 0 10px}.hero .small{margin:0}main>.demo{margin-top:36px}}
+@media(max-width:760px){main>.demo{width:100%;margin-left:0;transform:none}}
 </style>
 </head>
 <body>
@@ -51,7 +59,9 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
   <div class="langs" role="group" aria-label="Language"><button data-lang="en">English</button><button data-lang="zh" lang="zh-CN">中文</button><button data-lang="ru" lang="ru">Русский</button></div>
 </header>
 <main>
+  <div class="hero">
   <h1 data-t="h1">See what your GPUs and your model are doing</h1>
+  <div>
   <p class="lead" data-t="lead">vramap shows a home AI server as a live board: every card, the model layers it holds, its heat, memory and fans. It also opens the model file itself and shows the weights.</p>
   <div class="get">
     <a class="main" data-repo="/releases/latest/download/vramap-setup-windows-amd64.exe" data-t="win">Download for Windows</a>
@@ -59,9 +69,11 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
     <a data-repo="/releases/latest/download/vramap-linux-arm64.deb">Linux ARM64 .deb</a>
   </div>
   <p class="small" data-t="free">Free, MIT license. It needs an NVIDIA card with its driver. The program is not signed, so Windows may show a warning on the first start.</p>
+  </div>
+  </div>
 
-  <div class="demo"><iframe src="demo/" title="vramap demo" tabindex="-1"></iframe><button><span data-t="try">Try the board</span></button></div>
-  <p class="small" style="margin-top:12px" data-t="sim">This is a simulation of a server with three cards. Move the cards, click one, break something with the buttons below.</p>
+  <div class="demo"><iframe src="demo/#tour" title="vramap demo" tabindex="-1"></iframe><button><span data-t="try">Try the board</span></button></div>
+  <p class="small" style="margin-top:12px" data-t="sim">This is a simulation of a server with three cards. It plays by itself until you touch it. Then move the cards, click one, break something with the buttons below.</p>
 
   <section>
     <h2 data-t="h2s">Ready in three steps</h2>
@@ -130,7 +142,7 @@ const T = {
     source: "源代码", issues: "报告问题", h1: "看清你的显卡和模型在做什么",
     lead: "vramap 把家用 AI 服务器变成一块实时面板：每张显卡、它承载的模型层、温度、显存和风扇。它还能打开模型文件，直接查看权重。",
     win: "下载 Windows 版", free: "免费，MIT 许可证。需要 NVIDIA 显卡和驱动。程序没有签名，首次启动时 Windows 可能会显示警告。",
-    try: "试用面板", sim: "这是一台三卡服务器的模拟。可以移动卡片、点击查看详情，也可以用下方按钮制造故障。",
+    try: "试用面板", sim: "这是一台三卡服务器的模拟。在你点击之前它会自动演示，之后可以移动卡片、点击查看详情，也可以用下方按钮制造故障。",
     h2what: "它能做什么",
     d1: "发现有问题的显卡", d1t: "过热、显卡掉线、转接线通道数不足，只要驱动报告，面板上就会立即标出。",
     d2: "查看模型在哪里", d2t: "打开 llama.cpp 日志，每条线会显示对应显卡承载哪些层。同一台电脑上 Ollama 已加载的模型会自动出现。",
@@ -151,7 +163,7 @@ const T = {
     source: "Исходный код", issues: "Сообщить о проблеме", h1: "Видно, чем заняты твои видеокарты и модель",
     lead: "vramap показывает домашний AI-сервер живой доской: каждую карту, слои модели на ней, нагрев, память и вентиляторы. А ещё открывает сам файл модели и показывает веса.",
     win: "Скачать для Windows", free: "Бесплатно, лицензия MIT. Нужна карта NVIDIA с драйвером. Программа не подписана, поэтому при первом запуске Windows может показать предупреждение.",
-    try: "Попробовать доску", sim: "Это симуляция сервера с тремя картами. Двигай карточки, нажимай на них, ломай что-нибудь кнопками внизу.",
+    try: "Попробовать доску", sim: "Это симуляция сервера с тремя картами. Она играет сама, пока ты её не тронешь. Потом двигай карточки, нажимай на них, ломай что-нибудь кнопками внизу.",
     h2what: "Что с ней можно делать",
     d1: "Заметить больную карту", d1t: "Перегрев, отвалившаяся карта и райзер с урезанными линиями отмечаются на доске, как только о них сообщит драйвер.",
     d2: "Увидеть, где лежит модель", d2t: "Открой лог llama.cpp, и каждая линия покажет, какие слои держит карта. Модель, загруженная в Ollama на этом же компьютере, появится сама.",

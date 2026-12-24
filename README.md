@@ -8,7 +8,7 @@
 
 [Website](https://kuloka.github.io/vramap/) · [Try it in the browser](https://kuloka.github.io/vramap/demo/) · [Download](#get-started) · [Русский](README.ru.md)
 
-<img src="docs/media/board.gif" width="900" alt="The board: moving a card, a fan fails, the message leads to the hot card">
+<img src="docs/media/board.gif" width="900" alt="The board: the layers of a model fly to their cards, a card drops out and its line tears, then it comes back">
 
 </div>
 

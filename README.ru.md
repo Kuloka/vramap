@@ -8,7 +8,7 @@
 
 [Сайт](https://kuloka.github.io/vramap/) · [Попробовать в браузере](https://kuloka.github.io/vramap/demo/) · [Скачать](#начало-работы) · [English](README.md)
 
-<img src="docs/media/board.gif" width="900" alt="Доска: карточку двигают, ломается вентилятор, сообщение ведёт к горячей карте">
+<img src="docs/media/board.gif" width="900" alt="Доска: слои модели разлетаются по своим картам, одна карта отваливается и её линия рвётся, потом карта возвращается">
 
 </div>
 

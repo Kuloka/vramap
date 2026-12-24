@@ -1,5 +1,5 @@
 // Records the pictures for the README into docs/media. Needs Chrome or Edge, Python with Pillow and, for the chat,
-// Ollama with a small model: node tools/gifs.mjs path/to/vramap [llama3.2:1b] [board lines start chat]
+// Ollama with a small model: node tools/gifs.mjs path/to/vramap [llama3.2:1b] [board social lines start chat]
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -47,9 +47,15 @@ const ready = async h => { await h.p.until("document.querySelector('.card')"); a
 const onLine = (h, id) => h.p.eval(`(()=>{const e=document.querySelector('[data-line="${id}"]'),q=e.getPointAtLength(e.getTotalLength()*.3).matrixTransform(e.getScreenCTM());return[q.x,q.y]})()`);
 
 try {
-  await record("board", async h => { await h.p.goto(base + "?demo"); await ready(h); }, async h => {
-    await h.wait(900); await h.drag('[data-id="sim0"]', [870, 190]); await h.wait(900); await h.press("text:Fan failed"); await h.p.until("document.querySelector('#status button')"); await h.wait(1500); await h.press("#status button"); await h.wait(2200); await h.press("text:Working"); await h.wait(700); await h.press("#tidy"); await h.wait(1500);
+  await record("board", async h => { await h.p.goto(base + "?demo#tour"); await h.p.until("document.querySelector('.card')"); await sleep(700); }, async h => {
+    await h.wait(5600); await h.to('[data-id="sim0"]'); await h.wait(900); await h.to('[data-id="sim2"]'); await h.wait(900); await h.press("text:Card lost"); await h.wait(2600); await h.press("text:Working"); await h.wait(3600);
   });
+  // The picture that a link to the project shows, 1280 by 640. GitHub takes it by hand: Settings, Social preview.
+  if (!only.length || only.includes("social")) {
+    const p = await c.page({ w: 1280, h: 640 }); await p.goto(base + "?demo#tour"); await p.until("document.querySelector('.card')");
+    await p.eval(`document.head.insertAdjacentHTML("beforeend","<style>header,.bar{display:none!important}#space{left:262px!important;width:1280px;scale:.95;transform-origin:0 0;top:14px!important;height:640px;bottom:auto!important}#mobo{display:none}#name{position:fixed;left:60px;top:206px;width:360px}#name b{display:block;font-size:72px;font-weight:700;letter-spacing:-.03em;line-height:1;margin-bottom:22px}#name span{font-size:28px;line-height:1.3;color:var(--mute)}</style>");document.body.insertAdjacentHTML("beforeend",'<div id="name"><b>vramap</b><span>A live map<br>of your AI server</span></div>')`);
+    await p.until("document.querySelectorAll('#sky rect').length>0"); await sleep(1500); await p.shot(path.join(out, "social.png")); console.log("social.png");
+  }
   await record("lines", async h => { await h.p.s("Page.addScriptToEvaluateOnNewDocument", { source: TWO }); await h.p.goto(base); await ready(h); }, async h => {
     await h.wait(700); await h.drag(await onLine(h, "a"), '[data-id="cpu ai@second"]'); await h.wait(1500); await h.drag(await onLine(h, "a"), '[data-id="cpu"]'); await h.wait(1300);
   });

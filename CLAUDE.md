@@ -48,6 +48,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - On a phone held upright `board.ts` uses its own layout (`tall`) and saves card places apart from the wide one
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
 - `ui/src/Start.tsx` the first screen and three setup steps, shown once (`welcome` in the settings), the logo brings it back
+- `#tour` in the address of the simulation: the board plays by itself until it is touched, the landing page shows it so
 - `tools/gifs.mjs`, `tools/gif.py` record the pictures of the README into `docs/media`
 - `ui/src/Backdrop.tsx` the motherboard behind the cards, `ui/src/Glyph.tsx` our own icons
 - `docs/index.html` the landing page, written by hand; `tools/demo.py` packs `web/` into `docs/demo/index.html`
@@ -74,5 +75,5 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - Fan speed on screen follows the reported fan speed. A stopped fan stands still.
 - A card of hardware shows only name, load and temperature. The rest opens on click.
 - No gradients, glow, neon, shadows, glass, dot grid, emoji, purple on black, or stock icon sets. Corners at most 3px. No long dashes in text.
-- Motion is short, eases out and means something: a word from the model lights its line and layers. All CSS animations live in one block in `style.css`, under `prefers-reduced-motion:no-preference`.
+- Motion is short, eases out and means something: a word from the model lights its line and layers, layers fly along the lines when the model comes or leaves (`model` in `board.ts`), the line of a lost card tears (`tear`), a card under the pointer shows its layers (`look`). All CSS animations live in one block in `style.css`, under `prefers-reduced-motion:no-preference`.
 - Respect `prefers-reduced-motion`. Everything works from the keyboard. Aim for 60 fps with 8 GPUs.

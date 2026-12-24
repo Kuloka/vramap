@@ -50,6 +50,12 @@ export function App() {
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => { const stop = feed.start(); void talk.find(); void setup.load(); return stop; }, []);
+  // In the simulation the model talks for six seconds, then waits for three.
+  useEffect(() => {
+    if (!isDemo) return;
+    const timer = setInterval(() => { const s = feed.snapshot(); if (s.online && s.state?.model && !s.state.seen && feed.demo.lab.load && Date.now() % 9000 < 6000) board.word(); }, 200);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => { document.documentElement.lang = LANGS.find(l => l.id === lang)!.code; }, [lang]);
 
   const select = useCallback((id: string) => setSelected(now => now === id ? null : id), []);

@@ -39,6 +39,20 @@ for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } ca
 const pickFake = async p => { await p.click(".float .pick:not(:disabled)"); await p.until("(()=>{const b=[...document.querySelectorAll('#menu button')].find(b=>b.textContent.startsWith('fake'));b?.click();return !!b})()"); await p.until("document.querySelector('.float .pick').textContent.includes('fake')"); };
 const c = await chrome(), text = s => `(document.querySelector(${JSON.stringify(s)})?.innerText ?? "")`;
 const checks = {
+  async "layers fly to their cards, a lost card tears its line, a card finds its layers"() {
+    const p = await c.page(), bits = "document.querySelectorAll('#sky rect').length", line = id => `document.querySelector('[data-id=${id}]')&&[...document.querySelectorAll('#lines .lost path:not(.run,.hit)')].map(e=>e.getAttribute('d').split('M').length-1).join()`;
+    await p.goto(base + "?demo"); await p.until("document.querySelector('.card')"); await p.until(bits + ">0", "layers in flight"); await p.until(bits + "===0", "the layers have landed");
+    await p.click("text:Card lost"); await p.until(line("sim1") + "==='2'", "a torn line"); await p.click("text:Working"); await p.until("!document.querySelector('#lines .lost')"); await p.until(bits + "===0");
+    const over = s => p.eval(`document.querySelector('${s}').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))`), lit = "[...new Set([...document.querySelectorAll('.layer[data-lit]')].map(e=>e.dataset.at))].join()";
+    await over("[data-id=sim1]"); assert.equal(await p.eval(lit), "sim1"); assert.equal(await p.eval("document.querySelectorAll('#lines g[data-dim]').length"), 3);
+    await over(".layer[data-at=sim2]"); assert.equal(await p.eval("document.querySelector('.card[data-near]').dataset.id"), "sim2"); await over("[data-id=ram]"); assert.equal(await p.eval(lit), "");
+    assert.match(await p.eval("document.querySelector('[data-id=sim0] .big').innerText"), /^\d+°$/);
+    // Less motion: nothing flies, but the line is still torn.
+    const q = await c.page({ still: true }); await q.goto(base + "?demo"); await q.until("document.querySelector('.card')"); await sleep(1300); assert.equal(await q.eval(bits), 0); await q.click("text:Card lost"); await q.until(line("sim1") + "==='2'");
+    // The board on the landing page plays by itself until it is touched.
+    const t = await c.page(); await t.goto(base + "?demo#tour"); await t.until("document.querySelector('.card')"); assert.match(await t.eval("document.querySelector('[data-id=model]').innerText"), /Idle/); await t.until("document.querySelector('[data-id=model]').innerText.includes('Llama')");
+    return p;
+  },
   // p.click presses from the code, a mouse can still go through a button to what lies under it.
   async "a mouse reaches every button and card on the board"() {
     let p;
@@ -87,7 +101,7 @@ const checks = {
     await p.until(`${text("[data-id=model]")}.includes("Paused while")`); await p.click("#programs .known button"); await state("ready", "cut");
     await set("#idle", "30"); await p.until("document.querySelector('#idle').value==='30'"); assert.equal((await get("api/setup")).idle, 30); await p.click("text:Turn off"); await p.until("!document.querySelector('#access code')"); assert.equal((await v1(key)).status, 403);
     // The record knows how fast the answers were, and a question can be asked from there.
-    await p.eval("document.querySelector('dialog .title button').click()"); await sleep(300); await p.click("#historyBtn"); await p.until("document.querySelector('#why .main:not(:disabled)')"); await p.click("#why .main"); await p.until(`${text("#why")}.includes("tokens/s")`); await pic("why-real");
+    await p.eval("document.querySelector('dialog .title button').click()"); await p.until("!document.querySelector('dialog')"); await p.click("#historyBtn"); await p.until("document.querySelector('#why .main:not(:disabled)')"); await p.click("#why .main"); await p.until(`${text("#why")}.includes("tokens/s")`); await pic("why-real");
     await fetch(base + "api/engine", { method: "DELETE", headers: h }); await state("off");
     await p.s("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300); assert.ok(await p.eval("document.documentElement.scrollWidth<=innerWidth&&document.querySelector('dialog').scrollWidth<=innerWidth"), "the rules are wider than the phone"); await pic("rules-phone");
     return p;
@@ -132,7 +146,7 @@ const checks = {
     await p.click("#labTwo"); await cards(9); const link = await p.eval("location.href"); await p.click("#labTwo"); await cards(6);
     for (const [wire, t] of [["cut", "SSH"], ["driver", "не отвечает"], ["missing", "nvidia-smi"], ["stopped", "vramap"], ["here", "GPU"]]) { await set("#labWire", wire); await says(t); }
     const q = await c.page({ lang: "en" }); await q.goto(link); await q.until("document.querySelector('.lab')"); assert.equal(await q.eval("document.querySelectorAll('.card').length"), 9); assert.equal(await q.eval("location.href"), link); assert.deepEqual(q.errors, []);
-    await p.click("#labReset"); await cards(6); await p.goto(base); await cards(await p.eval("document.querySelectorAll('.card').length")); assert.equal(await p.eval("!!document.querySelector('#labBtn')"), false);
+    await p.click("#labReset"); await cards(6); await p.goto(base); await p.until("document.querySelector('.card')"); assert.equal(await p.eval("!!document.querySelector('#labBtn')"), false);
     return p;
   },
   async "languages change and stay after a reload"() {
