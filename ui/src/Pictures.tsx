@@ -1,11 +1,10 @@
 // The drawings on the cards. Colors come from --c, which the card sets.
-import { memo, type CSSProperties, type Ref } from "react";
-import { colorOf, has } from "./gpu";
-import type { GPU, State } from "./types";
+import { memo, type CSSProperties } from "react";
+import type { Place } from "./board";
+import { fanCount } from "./gpu";
+import { cutGlobe } from "./solid";
 
 export type Kind = "cpu" | "ram" | "model" | "gpu";
-
-const fansOf = (name: string) => /\b(3080|3090|4080|4090|5080|5090|7900|9070)\b/.test(name) ? 3 : /\b(3050|1650|1630|A2000)\b/.test(name) ? 1 : 2;
 
 const ICONS = {
   gpu: "M1.5 1V19M1.5 3.500H32.500V15.500H1.500M7 15.500V18.500H19V15.5",
@@ -15,7 +14,7 @@ const ICONS = {
 };
 
 export const Icon = memo(function Icon({ kind, name = "" }: { kind: Kind; name?: string }) {
-  const count = kind === "gpu" ? fansOf(name) : 0;
+  const count = kind === "gpu" ? fanCount(name) : 0;
   return (
     <svg viewBox={kind === "cpu" ? "6 -.5 22 21" : "0 0 34 20"} className={"ico " + kind} aria-hidden="true">
       <path d={ICONS[kind]} />
@@ -27,50 +26,10 @@ export const Icon = memo(function Icon({ kind, name = "" }: { kind: Kind; name?:
   );
 });
 
-const R = 53, BLADES = Array.from({ length: 11 }, (_, i) => i);
-
-// The turning group has no transform here: board.ts owns it.
-const Fan = memo(function Fan({ x, turn }: { x: number; turn: Ref<SVGGElement> }) {
-  return (
-    <g transform={`translate(${x} 70)`}>
-      <circle r={R + 2.5} fill="#0c0d0e" />
-      <g ref={turn}>
-        {BLADES.map(i => (
-          <g key={i} transform={`rotate(${i * 360 / 11}) scale(${R / 50})`}>
-            <path d="M13-6C20-21 34-28 45-21Q49-13 50-4C41-13 27-12 15 4Z" fill={i ? "#3a3c40" : "#474a4f"} />
-            <path d="M13-6C20-21 34-28 45-21" className="edge" />
-          </g>
-        ))}
-        <circle r={R * .27} fill="#1c1d1f" />
-        <path d={`M${-R * .1} 0H${R * .1}`} className="mark" />
-      </g>
-      <circle r={R + 2.5} fill="none" stroke="#4b4e53" />
-    </g>
-  );
-});
-
-// The plate around the fans, with a strip in the color of the card.
-const PLATE = ["M132 24L110 8H20L8 22V118L20 132H110L132 116", "M132 24L154 8H244L256 22V118L244 132H154L132 116"];
-
+// The card itself and the globe of the model are solid, solid.ts draws them. Here is only what lies over them.
 const Heat = () => <g className="heat1">{[34, 68, 102, 162, 196, 230].map((x, i) => <path key={x} style={{ "--i": i } as CSSProperties} pathLength={100} d={`M${x} 132C${x - 12} 112 ${x + 12} 96 ${x} 74S${x + 12} 34 ${x} 6`} />)}</g>;
 
-export function GpuPicture({ gpu, hot, fans }: { gpu: GPU; hot: boolean; fans: Ref<SVGGElement>[] }) {
-  // Server cards without a fan sensor have no fans at all, they get a heatsink.
-  const bare = !has(gpu.fan) && !gpu.lost && !/GeForce|TITAN/i.test(gpu.name);
-  return (
-    <>
-      {[0, 1].map(i => (
-        <g key={i}>
-          <path d={PLATE[i] + "Z"} fill="#202225" /><path d={PLATE[i]} fill="none" stroke="#36393d" />
-          {bare ? Array.from({ length: 14 }, (_, k) => <rect key={k} x={i * 118 + 18 + k * 7.8} y={24} width={3.4} height={92} fill="#3a3c40" />)
-            : <g className="deep"><Fan x={i ? 194 : 70} turn={fans[i]} /></g>}
-          <path d={i ? "M246 120L238 128H212" : "M132 58V82M18 20L26 12H52"} className="mark" />
-        </g>
-      ))}
-      {hot && <Heat />}
-    </>
-  );
-}
+export const GpuPicture = ({ hot }: { hot: boolean }) => hot && <Heat />;
 
 export function CpuPicture({ util }: { util: number }) {
   const h = 80 * util / 100;
@@ -95,17 +54,8 @@ export function RamPicture({ share }: { share: number }) {
   ));
 }
 
-// The strip is split between the cards by weight, each part in the color of its card.
-export function ModelPicture({ state }: { state: State }) {
-  const count = 48, devices = state.model?.devices ?? [], sum = devices.reduce((a, d) => a + d.weights, 0);
-  let acc = 0, k = 0;
-  return Array.from({ length: count }, (_, i) => {
-    let fill = "#2b2d30", at: string | undefined;
-    if (sum) {
-      while (k < devices.length - 1 && (i + .5) / count > (acc + devices[k].weights) / sum) acc += devices[k++].weights;
-      const g = state.gpus.find(g => g.index === devices[k].gpu);
-      fill = g ? colorOf(state, g) : "#55585d"; at = g?.id ?? "ram";
-    }
-    return <rect key={i} className="layer" data-at={at} style={{ animationDelay: i * 28 + "ms", transitionDelay: `${i * 12}ms, 0s, 0s` }} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
-  });
+// The places of the slices on the globe, for the pointer. The globe is drawn by solid.ts.
+export function ModelPicture({ places }: { places: readonly Place[] }) {
+  const { cuts, R } = cutGlobe(places);
+  return cuts.map(c => <rect key={c.id} className="layer" data-at={c.id} x={132 - R} width={2 * R} y={70 + (2 * c.from - 1 + c.shift) * R} height={2 * (c.to - c.from) * R} />);
 }

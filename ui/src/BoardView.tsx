@@ -18,7 +18,6 @@ function places(s: Whole): Place[] {
     return g ? [{ id: g.id, weights: d.weights, color: colorOf(s, g) }] : d.gpu < 0 ? [{ id: "ram", weights: d.weights, color: "#777a80" }] : [];
   });
 }
-/** How much of the memory in use belongs to the model, 0 to 1. */
 /** The card under the pointer, or the card of the layer under it. */
 const under = (e: { target: EventTarget }) => { const at = e.target as Element; return at.closest<SVGElement>(".layer")?.dataset.at ?? at.closest<HTMLElement>(".card")?.dataset.id ?? null; };
 
@@ -125,7 +124,7 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
       </Card>
       <Card {...common("model")} kind="model" tone={dim} label={L.model} name={m?.name || state.asleep?.name || L.model}
         sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : state.asleep ? state.asleep.why === "idle" ? L.asleep : L.asleepFor.replace("{p}", state.asleep.why) : isDemo ? L.idle : L.noModel}>
-        <ModelPicture state={state} />
+        <ModelPicture places={places(state)} />
       </Card>
       {state.gpus.map(g => (
         <Card key={g.id} {...common(g.id)} kind="gpu" model={g.name} name={short(g.name)} title={g.name} color={colorOf(state, g)}
@@ -134,7 +133,7 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
           big={g.lost || !has(g.temp) ? "" : g.temp + "°"}
           sub={g.old ? from(g.old) : g.lost ? L.noConn : `GPU ${g.index}` + (has(g.util) ? `, ${L.load} ${g.util}%` : "")}
           mem={g.lost || !has(g.memUsed) || !has(g.memTotal) ? undefined : g.memUsed / g.memTotal * 100}>
-          <GpuPicture gpu={g} hot={isHot(g)} fans={board.node(g.id).fanRefs} />
+          <GpuPicture hot={isHot(g)} />
         </Card>
       ))}
     </>

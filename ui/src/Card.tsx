@@ -31,6 +31,7 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
       data-id={id} {...drag}
       onMouseMove={e => { if (matchMedia("(hover: none)").matches) return; const r = node.card!.getBoundingClientRect(); board.lean(node, Math.max(-1, Math.min(1, (e.clientX - r.x) / r.width * 2 - 1)), Math.max(-1, Math.min(1, (e.clientY - r.y) / r.height * 2 - 1))); }}
       onMouseLeave={() => board.lean(node, 0, 0)}>
+      {(kind === "gpu" || kind === "model") && <canvas ref={node.picRef} data-c={color} aria-hidden="true" />}
       <svg viewBox="0 0 264 140" aria-hidden="true">{children}</svg>
       <div className="body">
         <div className="head"><Icon kind={kind} name={model} /><div className="name">{name}</div></div>

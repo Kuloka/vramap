@@ -8,7 +8,7 @@
 
 [Website](https://kuloka.github.io/vramap/) · [Try it in the browser](https://kuloka.github.io/vramap/demo/) · [Download](#get-started) · [Русский](README.ru.md)
 
-<img src="docs/media/board.gif" width="900" alt="The board: the layers of a model fly to their cards, words go through the cards, a card drops out and its line tears, then it comes back">
+<img src="docs/media/board.gif" width="900" alt="The board: the layers of a model fly to their cards and color their fans, words go through the cards, a card drops out and its line tears, then it comes back">
 
 </div>
 
@@ -173,6 +173,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 
 - Numbers come from `nvidia-smi`, once a second.
 - Light on the lines follows card load, and a bright spark stands for words of an answer in the test chat. It is not measured PCIe traffic.
+- On the globe a slice is as large as the share of the weights on that card. Single dots stand for nothing. The fans turn as fast as the readings say, but every card is drawn with two.
 - A card with no fan sensor, such as most laptop cards, turns its fans with its load.
 - Every GPU is drawn with two fans, whatever it really has.
 - CPU temperature is shown on Linux only.

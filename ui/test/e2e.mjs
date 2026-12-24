@@ -61,6 +61,9 @@ const checks = {
     await mouse(x, y); await p.until(lean + ".includes('rotateY')"); await mouse(300, 700); await p.until(lean + "===''");
     await p.click("text:Fan failed"); await p.until("document.querySelector('.card.hot .heat1')", "hot air"); if (process.env.SHOTS) { await sleep(900); await p.shot(path.join(process.env.SHOTS, "hot.png")); }
     const q = await c.page({ still: true }); await q.goto(base + "?demo"); await q.until("document.querySelector('.card')"); await sleep(1500); assert.equal(await q.eval("document.querySelectorAll('.spark').length"), 0);
+    // Less motion: the card still takes its color at once, but nothing on it turns.
+    const pic = id => q.eval(`document.querySelector('[data-id=${id}] canvas').toDataURL()`), held = [await pic("sim2"), await pic("model")]; await sleep(500); assert.deepEqual([await pic("sim2"), await pic("model")], held, "something turns with less motion");
+    await q.click("text:Idle"); await q.until("document.querySelector('[data-id=model]').innerText.includes('Idle')"); await sleep(300); assert.notEqual(await pic("sim2"), held[0], "an empty card keeps its color"); assert.notEqual(await pic("model"), held[1]);
     return p;
   },
   async "a long message in the header stays clear of the buttons"() {
@@ -211,7 +214,7 @@ const checks = {
     await say("code"); await p.until(`${last}.querySelector('.under')&&${last}.querySelector('pre')`);
     assert.deepEqual(await p.eval(`[${last}.querySelector('pre').textContent,${last}.querySelector('.head2').textContent,${last}.querySelectorAll('li').length,${last}.querySelector('b').textContent,[...${last}.querySelectorAll('p')].at(-1).textContent]`), ["x = 1\n\n# not a heading", "Primes", 2, "two", "Done <b>"]);
     await say("fail"); await p.until(`${last}.innerText.includes('out of memory')`);
-    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('.card[data-talk] .layer')"); await p.click(".go.stop"); await p.until(`${last}.innerText.includes('stopped')`);
+    const pic = "document.querySelector('[data-id=model] canvas').toDataURL()", still = await p.eval(pic); await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('[data-id=model][data-talk]')"); assert.notEqual(await p.eval(pic), still, "the globe does not turn while the model talks"); await p.click(".go.stop"); await p.until(`${last}.innerText.includes('stopped')`);
     for (let i = 0; i < 40 && !cut; i++) await sleep(50); assert.ok(cut, "the model goes on after Stop");
     await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===4"); await p.click("#chatMenu"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
     return p;
@@ -303,7 +306,7 @@ const checks = {
       for (let i = 0; i < 100; i++) try { await fetch(own + "api/hello"); break; } catch { await sleep(50); }
       const p = await c.page({ shared: true }); await p.goto(own); await p.until("document.querySelector('#world.old [data-id=GPU-1]')"); await p.until(text("#status") + ".includes('No connection over SSH. Readings from')");
       assert.match(await p.eval(text("[data-id=GPU-1]")), /from \w+ \d/); assert.equal(await p.eval("document.querySelectorAll('.hot').length"), 0, "an old temperature raises an alarm");
-      const fan = "document.querySelector('[data-id=GPU-1] [transform^=rotate]')?.getAttribute('transform')", was = await p.eval(fan); await sleep(400); assert.equal(await p.eval(fan), was, "fans turn without readings");
+      const fan = "document.querySelector('[data-id=GPU-1] canvas').toDataURL()", was = await p.eval(fan); await sleep(400); assert.equal(await p.eval(fan), was, "fans turn without readings");
       await p.click("text:RU"); await sleep(600); const q = await c.page({ shared: true }); await q.goto(own); await q.until(text("#chatBtn") + ".includes('Чат')", "the language from the settings file");
       await q.click("#connectBtn"); await q.until("document.querySelector('.known')"); await q.click(".known button:last-child"); await q.until("!document.querySelector('.known')"); await q.until("!document.querySelector('#world.old')"); assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).computers.length, 0);
       return p;

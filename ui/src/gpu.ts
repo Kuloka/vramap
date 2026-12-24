@@ -31,6 +31,9 @@ export const isNarrow = (g: GPU) => !g.lost && has(g.width) && has(g.widthMax) &
 /** A stopped fan is normal on a cool card, not on a hot one. */
 export const isFanDead = (g: GPU) => !g.lost && g.fan === 0 && has(g.temp) && g.temp >= 70;
 const isFull = (g: GPU) => !g.lost && has(g.memUsed) && has(g.memTotal) && g.memUsed / g.memTotal > .97;
+/** How many fans the drawing of a card gets, by its name. Server cards without a fan sensor have none, they get a heatsink. */
+export const fanCount = (name: string) => /\b(3080|3090|4080|4090|5080|5090|7900|9070)\b/.test(name) ? 3 : /\b(3050|1650|1630|A2000)\b/.test(name) ? 1 : 2;
+export const fansOf = (g: GPU) => !has(g.fan) && !g.lost && !/GeForce|TITAN/i.test(g.name) ? 0 : fanCount(g.name);
 /** The model is known only for the main machine. */
 export const placeOf = (s: State, g: GPU & { at?: string }) => g.at ? undefined : s.model?.devices.find(d => d.gpu === g.index);
 

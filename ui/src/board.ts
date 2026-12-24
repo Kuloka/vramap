@@ -2,7 +2,8 @@
 // React draws the elements and hands them over as refs. This class writes to them
 // directly, once per animation frame, so no frame ever causes a React render.
 import { isDemo } from "./feed";
-import { has, type Main, type Shown } from "./gpu";
+import { fansOf, has, isHot, type Main, type Shown } from "./gpu";
+import { cutGlobe, drawGlobe, drawGpu, pen } from "./solid";
 import { storage } from "./storage";
 
 export const W = 264, H = 208;
@@ -44,14 +45,17 @@ class Node {
   label: SVGTextElement | null = null;
   /** A wide invisible line, easy to grab. */
   hit: SVGPathElement | null = null;
-  fans: [SVGGElement | null, SVGGElement | null] = [null, null];
+  /** The solid drawing on the card, and what was drawn on it last, so a card at rest costs nothing. */
+  pic: HTMLCanvasElement | null = null; drawn = "";
+  /** How much of its part of the model has arrived: now, and where it is going. Layers that are still to come. */
+  fill = 0; full = 0; due = 0; come = 0;
   /** The line as it is drawn, without a break, and where it starts when it first goes straight. */
   curve: Curve | null = null;
   lead: Point | null = null;
   /** How far the line is torn, 0 to 1, and how fast it moves. A spring, so the loose ends swing. */
   cut = 0; pace = 0;
   /** When a layer has arrived, and when a word was here. */
-  got = 0; lit = 0;
+  got = 0; lit = 0; said = 0;
   /** How the card leans towards the pointer, -1 to 1, and where it is going. */
   lean: Point = [0, 0]; aim: Point = [0, 0];
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
@@ -59,7 +63,7 @@ class Node {
   readonly runRef = (e: SVGPathElement | null) => { this.run = e; };
   readonly hitRef = (e: SVGPathElement | null) => { this.hit = e; };
   readonly labelRef = (e: SVGTextElement | null) => { this.label = e; };
-  readonly fanRefs = [0, 1].map(i => (e: SVGGElement | null) => { this.fans[i] = e; });
+  readonly picRef = (e: HTMLCanvasElement | null) => { this.pic = e; this.drawn = ""; };
   constructor(readonly id: string) { }
 }
 
@@ -102,6 +106,9 @@ export class Board {
   private near: string | null = null;
   private sparks: Spark[] = [];
   private spoke = 0;
+  /** The model as a globe: its slices, how much of it is spread over the cards, and its turning. */
+  private globe = cutGlobe([]);
+  private spread = 0; private spin = 0; private sent = 0;
   private still = matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor() {
@@ -129,6 +136,8 @@ export class Board {
     const first = !this.placed, old = this.places;
     this.placed = key; this.places = places;
     this.look(this.near);
+    if (places.length) this.globe = cutGlobe(places);
+    for (const n of this.all.values()) n.full = 0;
     if (places.length) this.fly(places, false, first ? 900 : 0);
     else if (!first) this.fly(old.filter(p => !this.node(p.id).gpu?.lost), true, 0);
   }
@@ -136,10 +145,15 @@ export class Board {
     for (const b of this.bits) b.e.remove();
     this.bits = [];
     const sum = places.reduce((a, p) => a + p.weights, 0);
-    if (!this.sky || !sum || this.still.matches || document.hidden) return;
+    if (!this.sky || !sum || this.still.matches || document.hidden) {
+      this.sent = 0;
+      for (const p of places) this.node(p.id).full = back ? 0 : 1;
+      return;
+    }
     let i = 0, till = 0;
     for (const p of places) {
       till += p.weights / sum * BITS;
+      const n = this.node(p.id); n.due = Math.round(till) - i; n.come = 0; n.full = back || n.due ? 0 : 1;
       for (; i < Math.round(till); i++) {
         const e = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         e.setAttribute("x", "-1.7"); e.setAttribute("y", "-11"); e.setAttribute("width", "3.4"); e.setAttribute("height", "22");
@@ -149,6 +163,7 @@ export class Board {
         this.bits.push({ e, to, born });
       }
     }
+    this.sent = this.bits.length;
     if (back) for (const b of this.bits) b.e.dataset.back = "";
   }
   /** From the model over the motherboard to a card, through the same lines the user sees. */
@@ -169,6 +184,7 @@ export class Board {
       if (p) { b.e.style.display = ""; b.e.setAttribute("transform", `translate(${p[0].toFixed(1)} ${p[1].toFixed(1)})`); return true; }
       b.e.remove();
       const end = back ? this.node("model") : b.to;
+      if (!back) { end.come++; end.full = end.come / Math.max(1, end.due); }
       end.got = now; end.card?.setAttribute("data-got", "");
       return false;
     });
@@ -208,7 +224,7 @@ export class Board {
       // Longer ways are taken faster, so eight cards do not take forever.
       const speed = PACE * Math.max(1, t.all / 2600), head = (now - s.born) * speed;
       if (head - TAIL * GAP > t.all) { s.e.remove(); return false; }
-      for (; s.stop < t.way.length && t.ends[s.stop] <= head; s.stop++) { const n = t.way[s.stop].at; if (n) { n.lit = now; n.card?.setAttribute("data-lit", ""); } }
+      for (; s.stop < t.way.length && t.ends[s.stop] <= head; s.stop++) { const n = t.way[s.stop].at; if (n) { n.lit = n.said = now; n.card?.setAttribute("data-lit", ""); } }
       for (let i = 0; i < TAIL; i++) {
         const c = s.e.children[i] as SVGCircleElement, d = head - i * GAP;
         if (d < 0 || d > t.all) { c.setAttribute("visibility", "hidden"); continue; }
@@ -231,7 +247,6 @@ export class Board {
       const s = n.card?.style, [a, b] = n.lean;
       if (!s) continue;
       s.transform = a || b ? `perspective(720px) rotateX(${(-b * 9).toFixed(2)}deg) rotateY(${(a * 11).toFixed(2)}deg)` : "";
-      s.setProperty("--px", (a * 5).toFixed(2) + "px"); s.setProperty("--py", (b * 5).toFixed(2) + "px");
     }
   }
 
@@ -498,6 +513,30 @@ export class Board {
     if (run && run.style.display !== "none") run.style.display = "none"; // the words themselves are the light on this line
   }
 
+  /** The globe and the cards. Each is drawn only when something in its picture has changed. */
+  private solids(now: number, dt: number) {
+    const scale = Math.max(1, Math.min(3, Math.ceil(devicePixelRatio * this.cam.z * 2) / 2)), live = !this.still.matches, m = this.node("model"), on = this.places.length > 0;
+    const ease = (from: number, to: number, k: number) => !live || Math.abs(to - from) < .004 ? to : from + (to - from) * Math.min(1, dt * k);
+    if (live && (on || this.talk)) this.spin += dt * (.1 + this.talk * .55);
+    // The globe takes its colors as the layers set out, and loses them as they come back.
+    const waiting = this.bits.filter(b => now < b.born || "back" in b.e.dataset).length;
+    this.spread = ease(this.spread, this.sent && this.bits.length ? on ? 1 - waiting / this.sent : waiting / this.sent : on ? 1 : 0, 10);
+    const paint = (n: Node, key: string, f: (g: CanvasRenderingContext2D) => void) => {
+      if (!n.pic || n.drawn === (key += "|" + scale)) return;
+      const g = pen(n.pic, scale);
+      if (g) { f(g); n.drawn = key; }
+    };
+    const since = (now - this.spoke) / 1100, word = live && this.spoke && since < 1 ? since * 1.2 - .1 : -1, near = on && this.places.some(p => p.id === this.near) ? this.near : null, hot = (id: string) => { const g = this.node(id).gpu; return !!g && !g.old && isHot(g); };
+    paint(m, [this.spin.toFixed(3), this.spread.toFixed(3), word.toFixed(3), near, this.placed, this.globe.cuts.map(c => hot(c.id))].join(), g => drawGlobe(g, { ...this.globe, spin: this.spin, full: this.spread, word, near, hot }));
+    for (const n of this.shown) {
+      const c = n.gpu;
+      if (!c || !n.pic) continue;
+      n.fill = c.lost ? 0 : ease(n.fill, n.full, 9);
+      const at = (now - n.said) / 520, word = live && n.said && at < 1 ? at * 1.3 - .15 : -1, color = c.lost ? "#8d9096" : n.pic.dataset.c ?? "#8d9096", red = hot(n.id);
+      paint(n, [n.angle.toFixed(1), n.fill.toFixed(3), word.toFixed(2), color, red, fansOf(c)].join(), g => drawGpu(g, { color, hot: red, fans: fansOf(c) > 0, angle: n.angle, fill: n.fill, word }));
+    }
+  }
+
   private frame(now: number) {
     const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
     if (this.goal) {
@@ -523,14 +562,11 @@ export class Board {
       // Slower than a real fan on purpose: above this speed the blades would seem to turn backwards on a 60 Hz screen.
       const pct = off ? 0 : has(g.fan) ? g.fan : util;
       n.speed += ((pct > 0 ? 80 + pct * 4.6 : 0) - n.speed) * Math.min(1, dt * 1.4);
-      if (n.speed > .5) {
-        n.angle = (n.angle + n.speed * dt) % 360;
-        n.fans[0]?.setAttribute("transform", `rotate(${n.angle.toFixed(1)})`);
-        n.fans[1]?.setAttribute("transform", `rotate(${(n.angle + 17).toFixed(1)})`);
-      }
+      if (n.speed > .5) n.angle = (n.angle + n.speed * dt) % 360;
       n.flow = (n.flow + dt * (.12 + util * .0045)) % 1;
       if (run) { run.style.display = util > 1 ? "" : "none"; run.style.strokeDashoffset = (100 - n.flow * 100).toFixed(2); }
     }
+    this.solids(now, dt);
   }
 }
 

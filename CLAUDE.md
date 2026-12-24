@@ -46,6 +46,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/Models.tsx`, `Weights.tsx`, `Chat.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board, `Float.tsx` a movable window beside the working board
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - On a phone held upright `board.ts` uses its own layout (`tall`) and saves card places apart from the wide one
+- `ui/src/solid.ts` the solid drawings on canvas: the model as a globe of weights cut between the cards, and a graphics card as two fans of the same dots, colored as its layers arrive. Called from the loop in `board.ts` (`solids`), a card at rest is not drawn again. The size of a slice is a reading, single dots and the shape of the card are not
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
 - `ui/src/Start.tsx` the first screen and three setup steps, shown once (`welcome` in the settings), the logo brings it back
 - `#tour` in the address of the simulation: the board plays by itself until it is touched, the landing page shows it so
