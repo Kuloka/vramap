@@ -1,0 +1,4 @@
+* text=auto eol=lf
+web/** linguist-generated
+docs/index.html linguist-generated
+ui/package-lock.json linguist-generated
