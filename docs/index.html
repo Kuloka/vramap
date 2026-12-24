@@ -28,7 +28,7 @@ p{margin:0 0 16px;max-width:64ch}.mute,dd,li{color:var(--mute)}.lead{font-size:2
 .get{display:flex;flex-wrap:wrap;align-items:center;gap:12px 26px;margin:32px 0 10px}
 .main{display:inline-block;background:var(--text);color:#111213;font-weight:600;text-decoration:none;padding:12px 20px;border-radius:3px}.main:hover{background:#fff}
 .small{font-size:15px;color:var(--mute)}
-.demo{position:relative;margin:52px 0 0;border:1px solid var(--edge);border-radius:3px;overflow:hidden;height:min(680px,78vh)}
+.demo{position:relative;margin:52px 0 0;border:1px solid var(--edge);border-radius:3px;overflow:hidden;height:min(800px,88vh)}
 .demo iframe{display:block;width:100%;height:100%;border:0}
 .demo button{position:absolute;inset:0;width:100%;background:none;color:var(--text);display:flex;align-items:end;justify-content:center;padding:0 0 84px}
 .demo button span{background:var(--card);border:1px solid #55585d;border-radius:3px;padding:9px 16px}.demo button:hover span{background:#2b2d30}
@@ -76,7 +76,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
   <section>
     <h2 data-t="h2w">Look at the weights</h2>
     <p class="mute" data-t="w1">Every tensor of the model is on one map. Choose any of them to see its weights, their spread and the exact numbers of the format it was packed in. F16, BF16, Q8, Q6_K, Q5, Q4, Q3_K, Q2_K, IQ4 and MXFP4 can be read.</p>
-    <figure><img src="weights.png" width="1906" height="1263" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in vramap.</figcaption></figure>
+    <figure><img src="weights-en.png" width="1549" height="966" loading="lazy" alt="The map of tensors, a picture of one tensor and its single weights"><figcaption data-t="wcap">Real weights of Llama 3.2 1B, layer 5, opened in vramap.</figcaption></figure>
     <p><a href="demo/#models" data-t="w2">Open a .gguf file right here</a></p>
     <p class="small" data-t="w3">The file is read by your browser and is not uploaded anywhere.</p>
   </section>
@@ -157,6 +157,7 @@ const store = { get() { try { return localStorage.getItem("lang"); } catch { ret
 function show(lang) {
   document.documentElement.lang = CODE[lang];
   for (const e of all("[data-t]")) e.textContent = T[lang][e.dataset.t];
+  document.querySelector("figure img").src = `weights-${lang}.png`;
   for (const b of all("[data-lang]")) b.setAttribute("aria-pressed", b.dataset.lang === lang);
 }
 const frame = document.querySelector("iframe"), saved = store.get();
