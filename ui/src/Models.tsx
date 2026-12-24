@@ -3,7 +3,7 @@ import { Command, Dialog } from "./Dialog";
 import { isDemo } from "./feed";
 import { Glyph } from "./Glyph";
 import { colorOf, fmt, gb, short } from "./gpu";
-import { canPreview, fileSource, open, type Model, type Source, type Tensor } from "./gguf";
+import { canPreview, fileSource, openAll, type Model, type Source, type Tensor } from "./gguf";
 import { command, facts, plan } from "./plan";
 import { TYPES } from "./quant";
 import { Work } from "./Chat";
@@ -13,23 +13,25 @@ import type { State } from "./types";
 import { Weights } from "./Weights";
 
 /** One entry of /api/models, see ModelFile in models.go. */
-interface Found { id: string; name: string; path: string; from: string; size: number }
+interface Found { id: string; name: string; path: string; from: string; size: number; /** A model cut into files. */ parts?: { id: string; size: number }[] }
 
-const serverSource = (m: Found): Source => ({
-  name: m.name, size: m.size, path: m.path,
+const piece = (m: Found, id: string, size: number): Source => ({
+  name: m.name, size, path: m.path,
   async read(at, len, step = 0, count = 1) {
-    const r = await fetch(`api/weights?id=${m.id}&at=${at}&len=${len}&step=${step}&count=${count}`, { headers: { "X-Vramap": "1" } });
+    const r = await fetch(`api/weights?id=${id}&at=${at}&len=${len}&step=${step}&count=${count}`, { headers: { "X-Vramap": "1" } });
     if (!r.ok) throw new Error((await r.text()).trim());
     return new Uint8Array(await r.arrayBuffer());
   },
 });
+
+const pieces = (m: Found) => m.parts?.map(p => piece(m, p.id, p.size)) ?? [piece(m, m.id, m.size)];
 
 const GIB = 1 << 30;
 interface Props { state: State | null; lang: Lang; L: Text; file: File | null; onFile: (f: File) => void; onClose: () => void }
 
 export function Models({ state, lang, L, file, onFile, onClose }: Props) {
   const [found, setFound] = useState<Found[] | null>(null), [denied, setDenied] = useState(false);
-  const [source, setSource] = useState<{ key: string; source: Source } | null>(null), [model, setModel] = useState<Model | null>(null), [error, setError] = useState("");
+  const [source, setSource] = useState<{ key: string; source: Source[]; name: string } | null>(null), [model, setModel] = useState<Model | null>(null), [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const loaded = (m: Found) => m.from === "ollama" && state?.model?.source === "ollama" && state.model.name.split(" + ").includes(m.name);
 
@@ -43,14 +45,14 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
   useEffect(() => {
     if (source || file || !found?.length) return;
     const m = found.find(m => loaded(m)) ?? found[0];
-    setSource({ key: m.id, source: serverSource(m) });
+    setSource({ key: m.id, source: pieces(m), name: m.name });
   }, [found]);
-  useEffect(() => { if (file) setSource({ key: "file", source: fileSource(file) }); }, [file]);
+  useEffect(() => { if (file) setSource({ key: "file", source: [fileSource(file)], name: file.name }); }, [file]);
   useEffect(() => {
     setModel(null); setError("");
     if (!source) return;
     let off = false;
-    open(source.source).then(m => { if (!off) setModel(m); }, e => { if (!off) setError(String(e.message ?? e)); });
+    openAll(source.name, source.source).then(m => { if (!off) setModel(m); }, e => { if (!off) setError(String(e.message ?? e)); });
     return () => { off = true; };
   }, [source]);
 
@@ -60,22 +62,22 @@ export function Models({ state, lang, L, file, onFile, onClose }: Props) {
         <div className="list">
           {(!isDemo || file) && <button className="main file" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button>}
           <input ref={input} id="modelFile" type="file" accept=".gguf" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }} />
-          {file && <button aria-pressed={source?.key === "file"} onClick={() => setSource({ key: "file", source: fileSource(file) })}>{file.name}<small>{fmt(lang, file.size / GIB, 1)} {L.GB}</small></button>}
-          {found?.map(m => <button key={m.id} title={m.path} aria-pressed={source?.key === m.id} onClick={() => setSource({ key: m.id, source: serverSource(m) })}>{m.name}<small>{fmt(lang, m.size / GIB, 1)} {L.GB}{m.from === "ollama" ? ", Ollama" : ""}{loaded(m) ? ", " + L.loaded : ""}</small></button>)}
+          {file && <button aria-pressed={source?.key === "file"} onClick={() => setSource({ key: "file", source: [fileSource(file)], name: file.name })}>{file.name}<small>{fmt(lang, file.size / GIB, 1)} {L.GB}</small></button>}
+          {found?.map(m => <button key={m.id} title={m.path} aria-pressed={source?.key === m.id} onClick={() => setSource({ key: m.id, source: pieces(m), name: m.name })}>{m.name}<small>{fmt(lang, m.size / GIB, 1)} {L.GB}{m.from === "ollama" ? ", Ollama" : ""}{loaded(m) ? ", " + L.loaded : ""}</small></button>)}
           {!isDemo && (found === null ? <p>{L.reading}</p> : denied ? <p>{L.privateOnly}</p> : !found.length && <p>{L.noModels}</p>)}
         </div>
         <div className="scroll">
           {!source && (isDemo || found?.length === 0) && <section className="empty"><Glyph name="layers" /><h3>{L.dropModel}</h3><p>{L.whatSeen}</p><button className="main" onClick={() => input.current!.click()}><Glyph name="open" />{L.openFile}</button></section>}
           {error && <section><p className="bad">{L.badFile}: {error}</p></section>}
           {source && !model && !error && <section><p>{L.reading}</p></section>}
-          {model && <ModelView key={source?.key + model.source.name} model={model} ollama={found?.find(m => m.id === source?.key && m.from === "ollama")?.name} state={state} lang={lang} L={L} />}
+          {model && <ModelView key={source?.key + model.source.name} model={model} id={source?.key === "file" ? undefined : source?.key} name={source?.name ?? ""} ollama={found?.find(m => m.id === source?.key && m.from === "ollama")?.name} state={state} lang={lang} L={L} />}
         </div>
       </div>
     </Dialog>
   );
 }
 
-function ModelView({ model, ollama, state, lang, L }: { model: Model; /** Its name in Ollama, if it is there. */ ollama?: string; state: State | null; lang: Lang; L: Text }) {
+function ModelView({ model, id, name, ollama, state, lang, L }: { model: Model; /** Of the file on this computer. */ id?: string; name: string; /** Its name in Ollama, if it is there. */ ollama?: string; state: State | null; lang: Lang; L: Text }) {
   // One tensor is open from the start, so the weights are seen without a guess where to press.
   const [tensor, setTensor] = useState<Tensor | null>(() => { const all = model.tensors.filter(t => /attn_q\.weight$/.test(t.name)); return all[all.length >> 1] ?? model.tensors.find(canPreview) ?? null; });
   const [tab, setTab] = useState<"fit" | "weights">("weights");
@@ -96,7 +98,7 @@ function ModelView({ model, ollama, state, lang, L }: { model: Model; /** Its na
         </div>
         {ollama && <Work L={L} />}
       </section>
-      {tab === "fit" ? <Fit f={f} model={model} ollama={!!ollama} state={state} lang={lang} L={L} /> : (
+      {tab === "fit" ? <Fit f={f} model={model} id={id} name={name} ollama={!!ollama} state={state} lang={lang} L={L} /> : (
         <>
           <section>
             <p>{L.mapHelp}</p>
@@ -120,14 +122,37 @@ function Replace({ name, L }: { name: string; L: Text }) {
     : <button className="main put" disabled={!!t.working} onClick={() => void talk.swap(m)}><Glyph name="swap" />{others ? L.swapThis : L.load2}</button>;
 }
 
-function Fit({ f, model, ollama, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; ollama: boolean; state: State | null; lang: Lang; L: Text }) {
+/** Starts the model with llama-server. It measures the cards itself, so it does not run out of their memory. */
+function Launch({ id, name, context, full, L }: { id: string; name: string; context: number; /** It needs more than all the memory of this computer. */ full: boolean; L: Text }) {
+  const t = useSyncExternalStore(talk.subscribe, talk.snapshot), e = t.engine, mine = e?.name === name;
+  useEffect(() => { void talk.askEngine(); }, []);
+  if (!e) return null;
+  if (!e.available) return <p>{L.noEngine}</p>;
+  return (
+    <>
+      <div className="row launch">
+        <button className="main" disabled={full || !!t.working} onClick={() => void talk.launch(id, name, context)}><Glyph name="play" />{mine && e.state === "ready" ? L.restart : L.launch}</button>
+        {(e.state === "ready" || e.state === "starting") && <button onClick={() => void talk.halt()}><Glyph name="eject" />{L.unload}: {e.name}</button>}
+        <span role="status">{mine && e.state === "starting" ? <span className="work"><span className="bars" aria-hidden="true"><i /><i /><i /></span>{e.again ? L.launchAgain : L.launching}</span> : mine && e.state === "ready" ? L.launched : ""}</span>
+      </div>
+      {mine && e.state === "failed" && <p className="bad">{L.engineWrong[e.problem as keyof Text["engineWrong"]] ?? `${L.engineWrong.other} ${e.problem}`}</p>}
+      <p>{L.launchNote}</p>
+    </>
+  );
+}
+
+function Fit({ f, model, id, name, ollama, state, lang, L }: { f: ReturnType<typeof facts>; model: Model; id?: string; name: string; ollama: boolean; state: State | null; lang: Lang; L: Text }) {
+  const { engine } = useSyncExternalStore(talk.subscribe, talk.snapshot);
   const [context, setContext] = useState(Math.min(8192, f.maxContext || 8192)), [without, setWithout] = useState(true);
   if (f.parts > 1) return <section><p>{L.fitSplit}</p></section>;
   if (!f.layers || !state) return null;
-  // What Ollama holds now makes room for this model. The card is known only when there is one, see ollama.go.
-  const held = !isDemo && state.model?.source === "ollama" ? state.model.devices.filter(d => d.gpu >= 0) : [];
+  // What is loaded now makes room for this model. For Ollama the card is known only when there is one, see ollama.go.
+  const held = !isDemo && state.model && (state.model.source === "ollama" || engine?.state === "ready" && engine.name === state.model.name) ? state.model.devices.filter(d => d.gpu >= 0) : [];
   const gpus = held.length && without ? state.gpus.map(g => ({ ...g, memUsed: g.memUsed === null ? null : Math.max(0, g.memUsed - held.filter(d => d.gpu === g.index).reduce((a, d) => a + d.weights + d.kv, 0)) })) : state.gpus;
   const p = plan(f, gpus, context), sizes = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144].filter(n => n < f.maxContext).concat(f.maxContext || []);
+  const ram = state.host.ramTotal !== null && state.host.ramUsed !== null ? state.host.ramTotal - state.host.ramUsed - 2048 : Infinity;
+  // A start takes the loaded model out first. While its memory is not counted as free here, only vramap can refuse.
+  const counted = held.length > 0 && without, loaded = !!state.model && state.model.source === "ollama" || engine?.state === "ready", full = p.cpu > ram && (counted || !loaded);
   return (
     <section>
       {/* The choices stay in their places, only the text under them changes its length. */}
@@ -135,7 +160,7 @@ function Fit({ f, model, ollama, state, lang, L }: { f: ReturnType<typeof facts>
         <label>{L.context}<select aria-label={L.context} value={context} onChange={e => setContext(+e.target.value)}>{[...new Set([...sizes, context])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{fmt(lang, n)}</option>)}</select></label>
         {held.length > 0 && <label className="tick"><input type="checkbox" checked={without} onChange={e => setWithout(e.target.checked)} /><span>{L.without} {state.model!.name}</span></label>}
       </div>
-      <p className="plain verdict"><Glyph name={p.onGpu === p.total ? "ok" : "warn"} /><span>{p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span></p>
+      <p className="plain verdict"><Glyph name={p.onGpu === p.total ? "ok" : "warn"} /><span>{full ? L.fitFull : p.onGpu === p.total ? L.fitAll : p.onGpu ? `${L.fitPart}. ${L.onGpu}: ${p.onGpu} ${L.of} ${p.total}` : L.fitNone}</span></p>
       <div className="fit">
         {p.shares.map(s => [
           <span key={s.gpu.id}>GPU {s.gpu.index} {short(s.gpu.name)}</span>,
@@ -145,8 +170,9 @@ function Fit({ f, model, ollama, state, lang, L }: { f: ReturnType<typeof facts>
         <span>{L.onCpu}</span><div /><span className="num">{gb(lang, p.cpu)} {L.GB}</span>
       </div>
       <p>{isDemo && L.fitDemo + " "}{L.fitNote}{ollama && " " + L.ollamaCtx}</p>
+      {id && !isDemo && !state.machine && <Launch id={id} name={name} context={context} full={full} L={L} />}
       <h3>{L.command}</h3>
-      <Command text={command(p, model.source.path ?? model.source.name + ".gguf", context)} L={L} />
+      <Command text={command(model.source.path ?? model.source.name + ".gguf", context, p.spare)} L={L} />
     </section>
   );
 }

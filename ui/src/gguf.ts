@@ -52,6 +52,21 @@ export async function open(source: Source): Promise<Model> {
   }
 }
 
+/** A model cut into several files, as one: every tensor is found at its place in the joined files. */
+export async function openAll(name: string, parts: Source[]): Promise<Model> {
+  if (parts.length === 1) return open(parts[0]);
+  const models = await Promise.all(parts.map(open)), starts: number[] = [];
+  let size = 0;
+  for (const p of parts) { starts.push(size); size += p.size; }
+  const source: Source = {
+    name, size, path: parts[0].path,
+    read(at, len, step, count) { const i = starts.findLastIndex(s => s <= at); return parts[i].read(at - starts[i], len, step, count); },
+  };
+  const meta = new Map(models[0].meta);
+  if (meta.get("split.count") === parts.length) meta.delete("split.count"); // nothing is missing
+  return { source, meta, tensors: models.flatMap((m, i) => m.tensors.map(t => ({ ...t, at: t.at + starts[i] }))) };
+}
+
 function parse(source: Source, buf: Uint8Array): Model {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.length), text = new TextDecoder();
   let p = 0;

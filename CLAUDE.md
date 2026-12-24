@@ -19,6 +19,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `host_linux.go`, `host_windows.go` CPU and memory
 - `source.go` where readings come from: this machine or a Linux one over the user's own ssh
 - `ollama.go` what Ollama has loaded, `models.go` finds .gguf files and returns their bytes by ID
+- `engine.go` starts one model file with llama-server. The engine measures the memory and places the layers itself (`--fit`), never give it our own layer numbers; `layout` only picks the fewest cards and the reserve from its measurement, `warm` answers short questions before "ready". To test several cards on one: `GGML_CUDA_DEVICES=8`
 - `chat.go` test chat: lists models of Ollama and llama-server on this computer, streams one answer; the page names a server, never an address
 - `ui/src/talk.ts` the conversation, model loading and cooldown, works without the chat window; `menus.ts` what the right button offers where, `Menu.tsx` draws it
 - `ui/src/Md.tsx` draws the answer: paragraphs, lists, code; links stay plain text

@@ -55,10 +55,23 @@ A model loaded in Ollama on this computer appears by itself. Ollama does not say
 The Models button lists the GGUF files of Ollama, LM Studio, Hugging Face and llama.cpp. `-models folder` adds yours, and any `.gguf` file can be dropped on the page.
 
 - A map of all tensors, and for each one its weights, spread and format. Large tensors are sampled, the page says how much was read.
-- How the layers would fit into the free memory of your cards, and the `llama-server` command for it. This is a calculation, not a measurement.
-- IQ1, IQ2, IQ3 and TQ weights cannot be shown yet. Split models can be viewed part by part, without the calculation.
+- How the layers would fit into the free memory of your cards. This is a calculation, not a measurement.
+- Start on the cards: see below.
+- IQ1, IQ2, IQ3 and TQ weights cannot be shown yet. A model cut into files (`-00001-of-00003.gguf`) is shown as one when all its files are in the same folder.
 
 The same works on the demo page: the file is read by the browser and is not uploaded.
+
+## A big model on several cards
+
+A 40 GB model does not fit on one 8 GB card, but it does fit on eight of them. In Models, Will it fit, press Start on the cards:
+
+- The engine, `llama-server`, measures the model together with its working buffers. vramap then takes the fewest cards that hold all of it, because every extra card adds a little delay.
+- 1 GB stays free on each card. If the model would not fit that way, down to 0.25 GB, because even 1 GB of the model in the system memory costs far more speed than an extra card.
+- What does not fit goes to the system memory. That is slower, but it does not run out of memory. If the model needs more than the cards and the system have together, it is not started at all.
+- If a card still refuses, vramap tries again with more memory left free, up to 3 GB, and then says so.
+- The board shows which layers each card really got, and the chat talks to the model. It stops together with vramap.
+
+vramap uses the `llama-server` from your PATH, the one inside Ollama, or `-llama-server path`. It must be from December 2025 or newer. The first start on a computer can take half a minute longer, the driver prepares its code then. Another program that takes memory later can still slow things down or stop the model, vramap says so when it happens.
 
 ## Test chat
 
@@ -130,7 +143,7 @@ Two motherboards are two computers, so each one reports its own cards. Connect t
 - The numbers of every weight format are compared with the ggml library.
 - The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
 - The Windows app was installed, updated while running, started and removed on Windows 11. Every release is installed and started on Windows and Ubuntu by GitHub before it is published, but there is no graphics card on those machines.
-- Several cards, card loss and overheating were tested only with sample data. The ARM build was never started.
+- Several cards, card loss and overheating were tested only with sample data. A 17 GB model was started over eight virtual cards of 3 GB, made by the engine from one RTX 4090, not over eight real ones. The ARM build was never started.
 
 If you have a server with several cards, please open an issue and say what works and what breaks.
 

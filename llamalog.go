@@ -32,7 +32,7 @@ type Placement struct {
 
 var (
 	reName    = regexp.MustCompile(`general\.name\s*(?:str\s*)?=\s*(.+)$`)
-	reDevice  = regexp.MustCompile(`using device (CUDA\d+) \((.+?)\) -`)
+	reDevice  = regexp.MustCompile(`using device (CUDA\d+) \((.+?)\)(?: \([0-9a-fA-F:.]+\))? -`)
 	reLayer   = regexp.MustCompile(`layer\s+(\d+) assigned to device (\w+)`)
 	reWeights = regexp.MustCompile(`\s(CUDA\d+|CPU\w*) model buffer size =\s*([\d.]+) MiB`)
 	reKV      = regexp.MustCompile(`\s(CUDA\d+|CPU) KV buffer size =\s*([\d.]+) MiB`)

@@ -14,12 +14,12 @@ const copy = (text: string) => { void navigator.clipboard.writeText(text).catch(
 
 export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does: Does): Items {
   const cooldown: Items[number][] = [0, ...LIMITS].map(l => ({ label: l ? l + " °C" : L.off, checked: t.limit === l, run: () => talk.setLimit(l) }));
-  const own = t.models?.filter(m => m.server === "ollama") ?? [], loaded = own.filter(m => m.loaded);
+  const loaded = (t.models ?? []).filter(m => m.loaded);
   const pick = (t.models ?? []).map(m => ({ label: m.name, checked: t.chosen === `${m.server} ${m.name}`, note: [m.bytes && `${fmt(lang, m.bytes / 2 ** 30, 1)} ${L.GB}`, m.loaded && L.loaded].filter(Boolean).join(", "), run: () => void talk.swap(m) }));
   const ai: Items = isDemo ? [] : [
     { label: L.stopAi, icon: "stop", off: !t.busy && t.queued === null, run: () => { talk.cancel(); talk.stop(); } },
     { label: loaded.length ? L.swap : L.load2, icon: "swap", off: !!t.working, sub: pick },
-    ...loaded.map(m => ({ label: `${L.unload}: ${m.name}`, icon: "eject" as const, off: !!t.working, run: () => { if (t.chosen === "ollama " + m.name) talk.stop(); void talk.put(m, "unload"); } })),
+    ...loaded.map(m => ({ label: `${L.unload}: ${m.name}`, icon: "eject" as const, off: !!t.working, run: () => { if (t.chosen === `${m.server} ${m.name}`) talk.stop(); void talk.put(m, "unload"); } })),
     { label: L.cooldown, icon: "temp", note: t.limit ? t.limit + " °C" : L.off, sub: cooldown as Exclude<Items[number], null>[] },
   ];
   const remote = extras.snapshot().some(e => e.kind === "remote" && (e.at ?? "") === board.machine);

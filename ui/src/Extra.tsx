@@ -44,7 +44,7 @@ function Remote({ id, lang, L, onMenu }: { id: string; lang: Lang; L: Text; onMe
       <div className="keys">
         <button className="main" disabled={!t.busy && t.queued === null} onClick={() => { talk.cancel(); talk.stop(); }}><Glyph name="stop" />{L.stop}</button>
         <button className="main" disabled={!model || t.busy || !!t.working || t.queued !== null} onClick={() => void talk.send(L.chatAsk)}><Glyph name="play" />{L.check1}</button>
-        <button className="main" disabled={!model || model.server !== "ollama" || !!t.working} onClick={() => { if (model!.loaded) talk.stop(); void talk.put(model!, model!.loaded ? "unload" : "load"); }}><Glyph name={model?.loaded ? "eject" : "mem"} />{model?.loaded ? L.unload : L.load1}</button>
+        <button className="main" disabled={!model || (model.server !== "ollama" && model.server !== "vramap") || !!t.working} onClick={() => { if (model!.loaded) talk.stop(); void talk.put(model!, model!.loaded ? "unload" : "load"); }}><Glyph name={model?.loaded ? "eject" : "mem"} />{model?.loaded ? L.unload : L.load1}</button>
         <button className="main" aria-haspopup="menu" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.x, r.bottom + 4, { on: "cooldown" }); }}><Glyph name="temp" />{t.limit ? t.limit + " °C" : L.cooldown}</button>
       </div>
     </Shell>

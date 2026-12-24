@@ -200,7 +200,7 @@ func TestChat(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 	s, _ := modelServer(t)
-	s.chats = []chatServer{{"ollama", ts.URL}, {"llama", ts.URL}, {"off", "http://127.0.0.1:1"}}
+	s.chats = []chatServer{{name: "ollama", url: ts.URL}, {name: "llama", url: ts.URL}, {name: "off", url: "http://127.0.0.1:1"}}
 	var list []chatModel
 	if err := json.Unmarshal(ask(s, "GET", "/api/chat", "", true).Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
@@ -246,7 +246,7 @@ func TestSetModel(t *testing.T) {
 	}))
 	defer ts.Close()
 	s, _ := modelServer(t)
-	s.chats = []chatServer{{"ollama", ts.URL}}
+	s.chats = []chatServer{{name: "ollama", url: ts.URL}}
 	for _, x := range []struct {
 		body string
 		code int

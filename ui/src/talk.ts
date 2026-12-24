@@ -6,6 +6,8 @@ import { has } from "./gpu";
 import { storage } from "./storage";
 
 export interface ChatModel { server: string; name: string; bytes?: number; loaded?: boolean }
+/** engineState in engine.go. */
+export interface Engine { available: boolean; state: "off" | "starting" | "ready" | "failed"; name?: string; context?: number; spare?: number; again?: boolean; problem?: string }
 export interface Message { role: "user" | "assistant"; content: string; thought?: string; model?: string; first?: number; speed?: number; tokens?: number; stopped?: boolean; /** Stopped by the cooldown at this temperature. */ hot?: number; /** "down", "empty" or the words of the server. */ error?: string }
 interface Chunk { choices?: { delta?: { content?: string | null; reasoning?: string; reasoning_content?: string } }[]; usage?: { completion_tokens?: number } | null; timings?: { predicted_per_second?: number }; error?: { message?: string } | string }
 
@@ -30,6 +32,8 @@ export interface TalkState {
   doing: "load" | "unload";
   /** What went wrong with loading: "down", "later" or the words of the server. */
   problem: string;
+  /** The model started by vramap itself, null until it is asked. */
+  engine: Engine | null;
 }
 
 const HEAD = { "X-Vramap": "1" };
@@ -39,7 +43,7 @@ export const BACK = 8;
 export const idOf = (m: ChatModel) => m.server + " " + m.name;
 
 class Talk {
-  private now: TalkState = { models: null, refused: false, chosen: "", messages: [], busy: false, draft: "", system: null, limit: LIMITS.find(l => String(l) === storage.get("cooldown")) ?? 0, resting: false, queued: null, working: "", doing: "load", problem: "" };
+  private now: TalkState = { models: null, refused: false, chosen: "", messages: [], busy: false, draft: "", system: null, limit: LIMITS.find(l => String(l) === storage.get("cooldown")) ?? 0, resting: false, queued: null, working: "", doing: "load", problem: "", engine: null };
   private listeners = new Set<() => void>();
   private abort: AbortController | null = null;
   private heat = 0;
@@ -87,8 +91,34 @@ class Talk {
     return said;
   }
 
+  private async callEngine(method = "GET", body?: string) {
+    try {
+      const r = await fetch("api/engine", { method, headers: HEAD, body });
+      if (r.ok) this.set({ engine: await r.json() as Engine });
+      return r.ok ? "" : (await r.text()).trim();
+    } catch { return "down"; }
+  }
+  async askEngine() { if (!isDemo) await this.callEngine(); }
+  /** Starts a model file over all cards. Models in Ollama make room first. */
+  async launch(id: string, name: string, context: number) {
+    if (this.now.working) return;
+    this.stop(); this.set({ problem: "", working: name, doing: "load" });
+    await this.find();
+    for (const old of this.now.models?.filter(x => x.loaded && x.server === "ollama") ?? []) await this.order(old, "unload");
+    this.set({ working: name, doing: "load" });
+    const no = await this.callEngine("POST", JSON.stringify({ id, context }));
+    if (no) this.set({ engine: { available: true, state: "failed", name, problem: no } });
+    while (this.now.engine?.state === "starting") { await new Promise(r => setTimeout(r, 500)); if (await this.callEngine()) break; }
+    if (this.now.engine?.state === "ready") this.set({ chosen: "vramap " + name });
+    await this.find();
+    this.set({ working: "" });
+  }
+  /** Stops the model started by vramap, also in the middle of the start. */
+  async halt() { this.stop(); await this.callEngine("DELETE"); await this.find(); }
+
   private async order(m: ChatModel, doing: "load" | "unload") {
     this.set({ working: m.name, doing });
+    if (m.server === "vramap") { const no = await this.callEngine("DELETE"); await this.find(); return no; }
     try {
       const r = await fetch("api/model", { method: "POST", headers: HEAD, body: JSON.stringify({ model: m.name, action: doing }) });
       if (!r.ok) return r.status === 502 ? "down" : (await r.text()).trim();
@@ -112,6 +142,8 @@ class Talk {
     if (this.now.working) return;
     this.stop(); this.choose(idOf(m)); this.set({ problem: "" });
     if (m.server !== "ollama") return;
+    if (this.now.models?.some(x => x.server === "vramap")) await this.halt();
+    this.choose(idOf(m));
     let problem = "";
     for (const old of this.now.models?.filter(x => x.loaded && x.server === "ollama" && x.name !== m.name) ?? []) problem ||= await this.order(old, "unload");
     if (!problem || problem === "later") problem = await this.order(m, "load") || problem;

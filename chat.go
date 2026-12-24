@@ -12,7 +12,7 @@ import (
 )
 
 // chatServer is a program on this computer that answers in the OpenAI format: Ollama, or llama-server on its port.
-type chatServer struct{ name, url string }
+type chatServer struct{ name, url, key string }
 
 type chatModel struct {
 	Server string  `json:"server"`
@@ -27,10 +27,13 @@ var chatHTTP = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func getJSON(ctx context.Context, url string, to any) bool {
+func getJSON(ctx context.Context, url, key string, to any) bool {
 	r, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return false
+	}
+	if key != "" {
+		r.Header.Set("Authorization", "Bearer "+key)
 	}
 	a, err := chatHTTP.Do(r)
 	if err != nil {
@@ -51,10 +54,10 @@ func (c chatServer) models(ctx context.Context) []chatModel {
 			}
 		}
 		var ps struct{ Models []loaded }
-		if !getJSON(ctx, c.url+"/api/tags", &all) {
+		if !getJSON(ctx, c.url+"/api/tags", "", &all) {
 			return list
 		}
-		getJSON(ctx, c.url+"/api/ps", &ps)
+		getJSON(ctx, c.url+"/api/ps", "", &ps)
 		for _, m := range all.Models {
 			if strings.Contains(m.Details.Family, "bert") { // makes search vectors, cannot talk
 				continue
@@ -68,11 +71,19 @@ func (c chatServer) models(ctx context.Context) []chatModel {
 		return list
 	}
 	var all struct{ Data []struct{ ID string } }
-	getJSON(ctx, c.url+"/v1/models", &all)
+	getJSON(ctx, c.url+"/v1/models", c.key, &all)
 	for _, m := range all.Data {
-		list = append(list, chatModel{Server: c.name, Name: m.ID})
+		list = append(list, chatModel{Server: c.name, Name: m.ID, Loaded: c.key != ""})
 	}
 	return list
+}
+
+// servers are the ones that can answer now. The model started here goes first.
+func (s *server) servers() []chatServer {
+	if e := s.engine.server(); e != nil {
+		return append([]chatServer{*e}, s.chats...)
+	}
+	return s.chats
 }
 
 // chat lists the models that can answer (GET), or passes a conversation to one of them and streams the answer back (POST).
@@ -81,9 +92,10 @@ func (s *server) chat(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		found := make([][]chatModel, len(s.chats))
+		chats := s.servers()
+		found := make([][]chatModel, len(chats))
 		var wg sync.WaitGroup
-		for i, c := range s.chats {
+		for i, c := range chats {
 			wg.Add(1)
 			go func() { defer wg.Done(); found[i] = c.models(ctx) }()
 		}
@@ -122,10 +134,10 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The page names a server from the list, never an address.
-	url := ""
-	for _, c := range s.chats {
+	url, key := "", ""
+	for _, c := range s.servers() {
 		if c.name == q.Server {
-			url = c.url
+			url, key = c.url, c.key
 		}
 	}
 	if url == "" {
@@ -140,6 +152,9 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	up.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		up.Header.Set("Authorization", "Bearer "+key)
+	}
 	a, err := chatHTTP.Do(up)
 	if err != nil {
 		http.Error(w, "no answer from the model server", http.StatusBadGateway)

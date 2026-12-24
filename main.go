@@ -36,6 +36,7 @@ type server struct {
 	models   *library
 	store    *store
 	chats    []chatServer
+	engine   *engine
 }
 
 func (s *server) publish(b []byte) {
@@ -58,6 +59,9 @@ func (s *server) collect(every time.Duration, lf *LogFile, ol *Ollama) {
 		s.mu.Unlock()
 		st := src.Read()
 		st.Time, st.Version = start.UnixMilli(), version
+		if e := s.engine.model(); e != nil && st.Machine == "" {
+			m = e
+		}
 		if m == nil {
 			m = lf.Read()
 		}
@@ -183,6 +187,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/settings", s.private(s.settings))
 	mux.HandleFunc("/api/chat", s.private(s.chat))
 	mux.HandleFunc("/api/model", s.private(s.setModel))
+	mux.HandleFunc("/api/engine", s.private(s.engines))
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)
@@ -198,6 +203,7 @@ func main() {
 	sshTo := flag.String("ssh", "", "show another Linux machine, user@host or user@host:port, with your SSH key")
 	child := flag.Bool("child", false, "started by the desktop app: do not open the browser, stop when the input closes")
 	llama := flag.Int("llama-port", 8080, "port of llama-server on this computer, for the test chat")
+	llamaExe := flag.String("llama-server", "", "path to llama-server, to start models with; found by itself in PATH and in Ollama")
 	lib := &library{ollama: ollamaDir()}
 	flag.Func("models", "one more folder with .gguf models, can be repeated", func(d string) error {
 		if st, err := os.Stat(d); err != nil || !st.IsDir() {
@@ -224,7 +230,8 @@ func main() {
 	}
 	ta := ln.Addr().(*net.TCPAddr)
 	s := &server{subs: map[chan []byte]bool{}, loopback: ta.IP.IsLoopback(), smi: *smi, ssh: "ssh", models: lib, store: openStore(),
-		chats: []chatServer{{"ollama", "http://127.0.0.1:11434"}, {fmt.Sprintf("127.0.0.1:%d", *llama), fmt.Sprintf("http://127.0.0.1:%d", *llama)}}}
+		chats:  []chatServer{{name: "ollama", url: "http://127.0.0.1:11434"}, {name: fmt.Sprintf("127.0.0.1:%d", *llama), url: fmt.Sprintf("http://127.0.0.1:%d", *llama)}},
+		engine: &engine{given: *llamaExe, ollama: ollamaLibs()}}
 	if *demo {
 		s.store = nil
 	}
@@ -252,9 +259,9 @@ func main() {
 	go s.collect(*every, &LogFile{path: *logPath}, &Ollama{url: "http://127.0.0.1:11434"})
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	go func() { <-stop; s.store.flush(); os.Exit(0) }()
+	go func() { <-stop; s.engine.stop(); s.store.flush(); os.Exit(0) }()
 	if *child {
-		go func() { _, _ = io.Copy(io.Discard, os.Stdin); s.store.flush(); os.Exit(0) }()
+		go func() { _, _ = io.Copy(io.Discard, os.Stdin); s.engine.stop(); s.store.flush(); os.Exit(0) }()
 	}
 	if !*noOpen && !*child {
 		openBrowser(url)

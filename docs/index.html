@@ -74,7 +74,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
     <dl>
       <div><dt data-t="d1">Notice a sick card</dt><dd data-t="d1t">Overheating, a card that fell off the bus and a riser that runs with fewer lanes are marked on the board as soon as the driver reports them.</dd></div>
       <div><dt data-t="d2">See where the model is</dt><dd data-t="d2t">Open a llama.cpp log and each line shows which layers its card holds. A model loaded in Ollama on the same computer appears by itself.</dd></div>
-      <div><dt data-t="d3">Check before loading</dt><dd data-t="d3t">Choose a GGUF file and a context size. vramap calculates how the layers fit into the free memory of your cards and writes the llama-server command. Then a test chat shows whether the model answers and how fast.</dd></div>
+      <div><dt data-t="d3">Check before loading</dt><dd data-t="d3t">Choose a GGUF file and a context size. vramap calculates how the layers fit into the free memory of your cards and starts a big model spread over all of them. Then a test chat shows whether the model answers and how fast.</dd></div>
       <div><dt data-t="d4">Watch another machine</dt><dd data-t="d4t">Enter user@host and the board shows a Linux server over your own SSH. Nothing is installed on it.</dd></div>
     </dl>
   </section>
@@ -114,7 +114,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 26px;padding-top:28px;padding-bottom:
       <li data-t="n1">AMD and Intel cards are not supported yet.</li>
       <li data-t="n2">It has been tried on a real computer with one RTX 4090. Boards with several cards were tested only with sample data.</li>
       <li data-t="n3">Light on the lines follows the load of the card. It is not measured PCIe traffic.</li>
-      <li data-t="n4">It does not run models, change clocks or control fans.</li>
+      <li data-t="n4">It does not change clocks or control fans. Models are run by llama-server or Ollama on your computer.</li>
       <li data-t="n5">It sends nothing to the internet. There is no account and no telemetry.</li>
     </ul>
   </section>
@@ -131,14 +131,14 @@ const T = {
     h2what: "它能做什么",
     d1: "发现有问题的显卡", d1t: "过热、显卡掉线、转接线通道数不足，只要驱动报告，面板上就会立即标出。",
     d2: "查看模型在哪里", d2t: "打开 llama.cpp 日志，每条线会显示对应显卡承载哪些层。同一台电脑上 Ollama 已加载的模型会自动出现。",
-    d3: "加载前先检查", d3t: "选择 GGUF 文件和上下文大小，vramap 会计算各层如何放入空闲显存，并写出 llama-server 命令。之后可用测试聊天查看模型能否回答、速度如何。",
+    d3: "加载前先检查", d3t: "选择 GGUF 文件和上下文大小，vramap 会计算各层如何放入空闲显存，并把大模型分布到所有显卡上启动。之后可用测试聊天查看模型能否回答、速度如何。",
     d4: "查看另一台机器", d4t: "输入 user@host，面板就会通过你自己的 SSH 显示 Linux 服务器。不会在上面安装任何东西。",
     h2w: "查看权重", w1: "模型的所有张量都在一张图上。选择任意一个，即可查看它的权重、分布和所用格式解包后的准确数值。支持 F16、BF16、Q8、Q6_K、Q5、Q4、Q3_K、Q2_K、IQ4 和 MXFP4。",
     wcap: "在 vramap 中打开的 Llama 3.2 1B 第 5 层的真实权重。", w2: "在这里打开 .gguf 文件", w3: "文件由你的浏览器读取，不会上传到任何地方。",
     h2c: "连接显卡", c1: "插好显卡，接好供电，安装 NVIDIA 驱动。", c2: "启动 vramap，它会自动找到所有显卡。", c3: "如果缺少某张卡，请运行下面的命令。这里也没有的话，问题出在供电、转接线或驱动。",
     c4: "在 Linux 上：", c5: "在你自己的电脑上查看没有显示器的服务器，需要 SSH 密钥登录：",
     h2n: "它不做什么", n1: "暂不支持 AMD 和 Intel 显卡。", n2: "已在一台装有一张 RTX 4090 的真实电脑上试用。多卡情况只用示例数据测试过。",
-    n3: "线条上的光点跟随显卡负载，并非实测的 PCIe 流量。", n4: "它不运行模型，不修改频率，也不控制风扇。", n5: "不向互联网发送任何内容，没有账号，没有遥测。",
+    n3: "线条上的光点跟随显卡负载，并非实测的 PCIe 流量。", n4: "它不修改频率，也不控制风扇。模型由你电脑上的 llama-server 或 Ollama 运行。", n5: "不向互联网发送任何内容，没有账号，没有遥测。",
   },
   ru: {
     h2s: "Готово за три шага", s1: "При первом запуске видно, что нашлось, проверяется, отвечает ли модель, и выбирается, когда карте остывать.", s2: "Тестовый чат рядом с работающей доской. Отвечает настоящая модель на RTX 4090.", s3: "Две материнские платы на одной доске. Линию карты можно перетянуть на другую, это твоя собственная схема.",
@@ -149,14 +149,14 @@ const T = {
     h2what: "Что с ней можно делать",
     d1: "Заметить больную карту", d1t: "Перегрев, отвалившаяся карта и райзер с урезанными линиями отмечаются на доске, как только о них сообщит драйвер.",
     d2: "Увидеть, где лежит модель", d2t: "Открой лог llama.cpp, и каждая линия покажет, какие слои держит карта. Модель, загруженная в Ollama на этом же компьютере, появится сама.",
-    d3: "Проверить до загрузки", d3t: "Выбери файл GGUF и размер контекста. vramap посчитает, как слои лягут в свободную память карт, и напишет команду для llama-server. А тестовый чат покажет, отвечает ли модель и как быстро.",
+    d3: "Проверить до загрузки", d3t: "Выбери файл GGUF и размер контекста. vramap посчитает, как слои лягут в свободную память карт, и запустит большую модель, разложив её по всем картам. А тестовый чат покажет, отвечает ли модель и как быстро.",
     d4: "Смотреть за другой машиной", d4t: "Введи user@host, и доска покажет Linux-сервер через твой собственный SSH. Там ничего не устанавливается.",
     h2w: "Посмотреть на веса", w1: "Все тензоры модели на одной карте. Выбери любой и увидишь его веса, разброс и точные числа того формата, в который он упакован. Читаются F16, BF16, Q8, Q6_K, Q5, Q4, Q3_K, Q2_K, IQ4 и MXFP4.",
     wcap: "Настоящие веса Llama 3.2 1B, слой 5, открыто в vramap.", w2: "Открыть файл .gguf прямо здесь", w3: "Файл читает твой браузер, никуда он не загружается.",
     h2c: "Подключить видеокарты", c1: "Вставь карту, подключи питание и поставь драйвер NVIDIA.", c2: "Запусти vramap. Он сам найдёт все карты.", c3: "Если карты не видно, выполни эту команду. Если её нет и здесь, дело в питании, райзере или драйвере.",
     c4: "На Linux:", c5: "Сервер без монитора, со своего компьютера. Нужен вход по SSH-ключу:",
     h2n: "Чего она не делает", n1: "Карты AMD и Intel пока не поддерживаются.", n2: "Программа проверена на настоящем компьютере с одной RTX 4090. Несколько карт проверены только на примерах данных.",
-    n3: "Свет на линиях идёт по загрузке карты. Это не измеренный трафик PCIe.", n4: "Она не запускает модели, не меняет частоты и не управляет вентиляторами.", n5: "В интернет ничего не отправляется. Нет ни аккаунта, ни телеметрии.",
+    n3: "Свет на линиях идёт по загрузке карты. Это не измеренный трафик PCIe.", n4: "Она не меняет частоты и не управляет вентиляторами. Модели работают через llama-server или Ollama на твоём компьютере.", n5: "В интернет ничего не отправляется. Нет ни аккаунта, ни телеметрии.",
   },
 };
 const all = s => document.querySelectorAll(s), CODE = { en: "en", zh: "zh-CN", ru: "ru" };

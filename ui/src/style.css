@@ -29,6 +29,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--
 .found{list-style:none;margin:0 0 18px;padding:0}.found li{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--edge)}.found li:last-child{border-bottom:1px solid var(--edge)}.found b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.found span{color:var(--mute)}.found .glyph{color:var(--c,var(--mute))}
 .pickOne{margin:0 0 16px;max-height:38vh;overflow:auto}.pickOne button{display:flex;gap:12px;width:100%;border-radius:0;border-top:1px solid var(--edge);padding:11px 10px;color:var(--text)}.pickOne button:last-child{border-bottom:1px solid var(--edge)}.pickOne b{font-weight:600;flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis}.pickOne span{color:var(--mute)}.pickOne [aria-checked=true],.heat [aria-checked=true]{background:#2e3135;color:var(--text)}
 .heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}.heat button{justify-content:center;border:1px solid var(--edge);min-height:44px}.heat button:first-child{grid-column:1/-1}
+.launch{align-items:center;margin:18px 0 10px}.launch .work{margin:0}
 .card{position:absolute;width:264px;height:208px;background:var(--card);border-radius:3px;cursor:pointer;overflow:hidden;outline:1px solid var(--edge);touch-action:none}
 .card.sel{outline-color:var(--c,#8b8e94)}
 .card:focus-visible,button:focus-visible{outline:2px solid var(--text);outline-offset:2px}

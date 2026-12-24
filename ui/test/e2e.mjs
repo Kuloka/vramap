@@ -13,6 +13,9 @@ const root = fileURLToPath(new URL("../../", import.meta.url)), tmp = fs.mkdtemp
 const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), port = 17300 + process.pid % 500, base = `http://127.0.0.1:${port}/`;
 fs.mkdirSync(models); fs.writeFileSync(path.join(models, "tiny.gguf"), makeGguf()); fs.writeFileSync(path.join(models, "broken.gguf"), makeGguf().subarray(0, 700));
 execFileSync("go", ["build", "-o", exe, "."], { cwd: root, stdio: "inherit" });
+// The Go tests can play a llama-server that starts models: it refuses until 2000 MiB are left free.
+const starter = path.join(tmp, "starter.exe"); execFileSync("go", ["test", "-c", "-o", starter, "."], { cwd: root, stdio: "inherit" });
+{ const a = makeGguf({ layers: 2, name: "Cut", extra: [["split.count", 4, Buffer.from([2, 0, 0, 0])]] }); for (const n of [1, 2]) fs.writeFileSync(path.join(models, `cut-0000${n}-of-00002.gguf`), a); }
 // Stands in for llama-server: thinks, answers slowly to "long", refuses "fail".
 let cut = false, asked = [];
 const llama = http.createServer(async (q, r) => {
@@ -27,7 +30,7 @@ const llama = http.createServer(async (q, r) => {
   for (let i = 0; said === "long" && i < 200 && !gone; i++) { word({ content: " more" }); await sleep(50); }
   put({ choices: [], usage: { completion_tokens: 1234 }, timings: { predicted_per_second: 56.4 } }); r.end("data: [DONE]\n\n");
 }).listen(0, "127.0.0.1"); await new Promise(r => llama.on("listening", r));
-const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port)], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, APPDATA: tmp, XDG_CONFIG_HOME: tmp, OLLAMA_MODELS: tmp } });
+const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port), "-llama-server", starter], { stdio: "ignore", env: { ...process.env, FAKE_LLAMA: "2000", HOME: tmp, USERPROFILE: tmp, APPDATA: tmp, XDG_CONFIG_HOME: tmp, OLLAMA_MODELS: tmp } });
 const TYPE = { ".html": "text/html", ".png": "image/png", ".woff2": "font/woff2" };
 const site = http.createServer((q, r) => { let f = path.join(root, "docs", new URL(q.url, "http://x").pathname); if (f.endsWith(path.sep)) f += "index.html"; if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": TYPE[path.extname(f)] ?? "text/plain" }); r.end(fs.readFileSync(f)); }).listen(0, "127.0.0.1");
 for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } catch { await sleep(50); }
@@ -36,6 +39,16 @@ for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } ca
 const pickFake = async p => { await p.click(".float .pick:not(:disabled)"); await p.until("(()=>{const b=[...document.querySelectorAll('#menu button')].find(b=>b.textContent.startsWith('fake'));b?.click();return !!b})()"); await p.until("document.querySelector('.float .pick').textContent.includes('fake')"); };
 const c = await chrome(), text = s => `(document.querySelector(${JSON.stringify(s)})?.innerText ?? "")`;
 const checks = {
+  async "a cut model is one, it starts after a refusal and stops"() {
+    const p = await c.page(); await p.goto(base); await p.until("document.querySelector('.card')"); await p.click("#modelsBtn"); await p.until("[...document.querySelectorAll('.list button')].some(b=>b.textContent.startsWith('cut'))");
+    assert.equal(await p.eval("[...document.querySelectorAll('.list button')].filter(b=>b.textContent.startsWith('cut')).length"), 1);
+    await p.eval("[...document.querySelectorAll('.list button')].find(b=>b.textContent.startsWith('cut')).click()"); await p.until(`${text(".top3")}.includes("Cut")`); await p.eval("document.querySelectorAll('.tabs button')[1].click()"); await p.until("document.querySelector('.launch')");
+    await p.eval("document.querySelector('.launch button').click()"); for (let i = 0; i < 4; i++) try { await p.until(`${text(".launch")}.includes("Runs, the board shows its layers")`); break; } catch { }
+    const h = { "X-Vramap": "1" }, e = await (await fetch(base + "api/engine", { headers: h })).json(); assert.deepEqual([e.state, e.name, e.spare], ["ready", "cut", 2048]);
+    assert.ok((await (await fetch(base + "api/chat", { headers: h })).json()).some(m => m.server === "vramap" && m.name === "cut" && m.loaded));
+    await p.click("text:Unload: cut"); await p.until("document.querySelectorAll('.launch button').length===1"); assert.equal((await (await fetch(base + "api/engine", { headers: h })).json()).state, "off");
+    return p;
+  },
   async "start screen: three steps, once, the logo brings it back"() {
     const p = await c.page({ welcome: true }); await p.goto(base); await p.until("document.querySelector('#start.first')");
     await p.click("text:Get started"); await p.until(`${text("#start")}.includes("1 / 3")`); await p.until("document.querySelector('#start .bad')");
@@ -102,7 +115,7 @@ const checks = {
     const { root: doc } = await p.s("DOM.getDocument"), { nodeId } = await p.s("DOM.querySelector", { nodeId: doc.nodeId, selector: "#modelFile" });
     await p.s("DOM.setFileInputFiles", { nodeId, files: [path.join(models, "tiny.gguf")] });
     await p.until(text("dialog") + ".includes('Tiny Test')"); await p.click('[title="blk.0.attn_q.weight"]'); await p.until("document.querySelector('.look')");
-    await p.click("text:Will it fit"); assert.match(await p.eval(text(".fit")), /GPU 0/); assert.match(await p.eval(text("dialog")), /-ngl 5/);
+    await p.click("text:Will it fit"); assert.match(await p.eval(text(".fit")), /GPU 0/); assert.match(await p.eval(text("dialog")), /--fit on --fit-target \d+/);
     return p;
   },
   async "test chat: answer, speed, error, stop"() {
@@ -159,8 +172,8 @@ const checks = {
   },
   async "a problem in the header leads to its card, and the panel covers no cards"() {
     const p = await c.page({ lang: "ru" }); await p.goto(base + "?demo"); await p.eval("document.querySelectorAll('#scenes button')[2].click()");
-    await p.click("#status button"); await p.until("document.querySelector('#panel')?.innerText.includes('GPU 1')"); await sleep(900);
-    assert.ok(await p.eval("(()=>{const a=document.querySelector('#panel').getBoundingClientRect();return [...document.querySelectorAll('.card')].every(c=>{const b=c.getBoundingClientRect();return b.right<=a.left||b.left>=a.right||b.top>=a.bottom||b.bottom<=a.top})})()"), "the panel covers a card");
+    await p.click("#status button"); await p.until("document.querySelector('#panel')?.innerText.includes('GPU 1')");
+    await p.until("(()=>{const a=document.querySelector('#panel').getBoundingClientRect();return [...document.querySelectorAll('.card')].every(c=>{const b=c.getBoundingClientRect();return b.right<=a.left||b.left>=a.right||b.top>=a.bottom||b.bottom<=a.top})})()", "the cards move out from under the panel");
     await p.until("document.title.startsWith('GPU 1')");
     return p;
   },

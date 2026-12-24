@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,13 +23,53 @@ type ModelFile struct {
 	Path string `json:"path"`
 	From string `json:"from"` // "ollama" or the folder
 	Size int64  `json:"size"`
+	// The files of a model that is cut into several, in order. The size is of all of them.
+	Parts []Part `json:"parts,omitempty"`
+}
+
+type Part struct {
+	ID   string `json:"id"`
+	Size int64  `json:"size"`
+}
+
+var rePart = regexp.MustCompile(`^(.+)-(\d{5})-of-(\d{5})$`)
+
+// join makes one model of name-00001-of-00003.gguf and its neighbours. The bytes are still read file by file.
+// A model with a missing file stays as it is: single files.
+func join(found map[string]ModelFile) []ModelFile {
+	sets := map[string][]ModelFile{}
+	var list []ModelFile
+	for _, m := range found {
+		if x := rePart.FindStringSubmatch(m.Name); x != nil && m.From != "ollama" {
+			k := filepath.Dir(m.Path) + "\n" + x[1] + "\n" + x[3]
+			sets[k] = append(sets[k], m)
+		} else {
+			list = append(list, m)
+		}
+	}
+	for k, set := range sets {
+		if n, _ := strconv.Atoi(k[len(k)-5:]); len(set) != n {
+			list = append(list, set...)
+			continue
+		}
+		sort.Slice(set, func(i, j int) bool { return set[i].Name < set[j].Name })
+		one := set[0]
+		one.Name, one.Size = rePart.FindStringSubmatch(one.Name)[1], 0
+		for _, p := range set {
+			one.Size += p.Size
+			one.Parts = append(one.Parts, Part{p.ID, p.Size})
+		}
+		list = append(list, one)
+	}
+	return list
 }
 
 type library struct {
 	ollama string
 	extra  []string
 	mu     sync.Mutex
-	byID   map[string]ModelFile
+	byID   map[string]ModelFile // single files
+	whole  map[string]ModelFile // models as they are listed
 }
 
 func ollamaDir() string {
@@ -93,10 +134,7 @@ func (l *library) scan() []ModelFile {
 			return nil
 		})
 	}
-	list := make([]ModelFile, 0, len(found))
-	for _, m := range found {
-		list = append(list, m)
-	}
+	list := append([]ModelFile{}, join(found)...)
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].Size != list[j].Size {
 			return list[i].Size > list[j].Size
@@ -104,7 +142,10 @@ func (l *library) scan() []ModelFile {
 		return list[i].Path < list[j].Path
 	})
 	l.mu.Lock()
-	l.byID = found
+	l.byID, l.whole = found, map[string]ModelFile{}
+	for _, m := range list {
+		l.whole[m.ID] = m
+	}
 	l.mu.Unlock()
 	return list
 }
