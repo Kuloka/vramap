@@ -174,3 +174,47 @@ func (s *server) talk(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// setModel loads a model into memory or takes it out. Only Ollama can do it: llama-server keeps one model until it is stopped.
+// An answer that is already running is not cut off, Ollama takes the model out after it.
+func (s *server) setModel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "use POST", http.StatusMethodNotAllowed)
+		return
+	}
+	var q struct{ Model, Action string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q); err != nil || q.Model == "" || (q.Action != "load" && q.Action != "unload") {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	url := ""
+	for _, c := range s.chats {
+		if c.name == "ollama" {
+			url = c.url
+		}
+	}
+	// A request without a prompt only changes how long the model stays.
+	ask := map[string]any{"model": q.Model, "stream": false}
+	if q.Action == "unload" {
+		ask["keep_alive"] = 0
+	}
+	body, _ := json.Marshal(ask)
+	up, err := http.NewRequestWithContext(r.Context(), http.MethodPost, url+"/api/generate", strings.NewReader(string(body)))
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	a, err := chatHTTP.Do(up)
+	if err != nil {
+		http.Error(w, "no answer from the model server", http.StatusBadGateway)
+		return
+	}
+	defer a.Body.Close()
+	if a.StatusCode != http.StatusOK {
+		var e struct{ Error string }
+		_ = json.NewDecoder(io.LimitReader(a.Body, 4096)).Decode(&e)
+		http.Error(w, e.Error, http.StatusUnprocessableEntity)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

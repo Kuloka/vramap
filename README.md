@@ -38,6 +38,15 @@ The same works on the demo page: the file is read by the browser and is not uplo
 
 The Chat button sends a message to a model on this computer and shows the answer, its speed and the cards at work. It finds Ollama and `llama-server` on port 8080 by itself, `-llama-port` sets another port. Drag the window by its title, pull its corner, double-click the title to put it back. The messages go nowhere else. A model that is not loaded yet is loaded first, as with any other message to Ollama.
 
+## Control panel
+
+The right mouse button opens a menu on the board, on a card, in the chat and on a message. On a phone hold the card, or use the button with dots in the chat.
+
+- Stop an answer, ask again, edit a question, give the model an instruction.
+- Load an Ollama model into memory or take it out. If another program is getting an answer, Ollama takes the model out after it. `llama-server` cannot do this.
+- Cooldown: when a card reaches the chosen temperature, the answer in vramap stops and the next message waits until the card is 8 °C cooler. It holds only the chat of vramap, not other programs that use the model.
+- Put notes and a panel with these buttons on the board. They stay in this browser.
+
 ## A server without a screen
 
 The Connect button, or this command, shows another Linux machine over your own SSH:

@@ -14,15 +14,16 @@ const exe = path.join(tmp, "vramap.exe"), models = path.join(tmp, "models"), por
 fs.mkdirSync(models); fs.writeFileSync(path.join(models, "tiny.gguf"), makeGguf()); fs.writeFileSync(path.join(models, "broken.gguf"), makeGguf().subarray(0, 700));
 execFileSync("go", ["build", "-o", exe, "."], { cwd: root, stdio: "inherit" });
 // Stands in for llama-server: thinks, answers slowly to "long", refuses "fail".
-let cut = false;
+let cut = false, asked = [];
 const llama = http.createServer(async (q, r) => {
   if (q.method === "GET") return r.end('{"data":[{"id":"fake"}]}');
   let b = ""; for await (const x of q) b += x;
-  const said = JSON.parse(b).messages.at(-1).content, put = o => r.write(`data: ${JSON.stringify(o)}\n\n`), word = delta => put({ choices: [{ delta }] });
+  const messages = JSON.parse(b).messages, said = messages.at(-1).content; if (messages[0].role === "system") asked = messages;
+  const put = o => r.write(`data: ${JSON.stringify(o)}\n\n`), word = delta => put({ choices: [{ delta }] });
   if (said === "fail") { r.writeHead(500); return r.end('{"error":{"message":"out of memory"}}'); }
-  r.on("close", () => { if (!r.writableEnded) cut = true; });
+  let gone = false; r.on("close", () => { if (!r.writableEnded) cut = gone = true; });
   word({ reasoning_content: "hmm" }); word({ content: "При" }); await sleep(60); word({ content: "вет <b>" });
-  for (let i = 0; said === "long" && i < 200 && !cut; i++) { word({ content: " more" }); await sleep(50); }
+  for (let i = 0; said === "long" && i < 200 && !gone; i++) { word({ content: " more" }); await sleep(50); }
   put({ choices: [], usage: { completion_tokens: 1234 }, timings: { predicted_per_second: 56.4 } }); r.end("data: [DONE]\n\n");
 }).listen(0, "127.0.0.1"); await new Promise(r => llama.on("listening", r));
 const program = spawn(exe, ["-no-open", "-addr", `127.0.0.1:${port}`, "-nvidia-smi", "no-such-program", "-models", models, "-llama-port", String(llama.address().port)], { stdio: "ignore", env: { ...process.env, HOME: tmp, USERPROFILE: tmp, OLLAMA_MODELS: tmp } });
@@ -85,7 +86,7 @@ const checks = {
     await say("fail"); await p.until(`${last}.innerText.includes('out of memory')`);
     await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('.card[data-talk] .layer')"); await p.click("text:Stop"); await p.until(`${last}.innerText.includes('stopped')`);
     for (let i = 0; i < 40 && !cut; i++) await sleep(50); assert.ok(cut, "the model goes on after Stop");
-    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
+    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("#chatMenu"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
     return p;
   },
   async "chat window: drag, pull the corner, keyboard, place after a reload"() {
@@ -98,6 +99,34 @@ const checks = {
     await p.goto(base); await p.eval("document.querySelector('#chatBtn').focus()"); await p.key("Enter"); await p.until("document.querySelector('.float')"); await sleep(400); assert.deepEqual(await at(), low);
     await p.eval("document.querySelector('.grip h2').focus()"); await p.key("ArrowLeft"); await sleep(400); assert.equal((await at())[0], low[0] - 24); await p.key("Home"); await sleep(400); assert.deepEqual(await at(), home);
     await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.until("document.activeElement.id==='chatBtn'");
+    return p;
+  },
+  async "right button: menu of a message, instruction, note and control panel"() {
+    const p = await c.page(); await p.goto(base); await p.until("document.querySelector('.card')"); await sleep(700);
+    const right = async s => { const [x, y] = await p.eval(`(()=>{const r=${s}.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]})()`); for (const type of ["mousePressed", "mouseReleased"]) await p.s("Input.dispatchMouseEvent", { type, x, y, button: "right", buttons: 2, clickCount: 1 }); await p.until("document.querySelector('#menu')"); };
+    for (const add of ["text:Add a note", "text:Add the control panel"]) { await right("document.querySelector('.card')"); await p.key("Escape"); await p.until("!document.querySelector('#menu')"); await p.eval("document.querySelector('#space').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:700,clientY:430}))"); await p.click(add); await sleep(500); }
+    assert.ok(await p.eval("(()=>{const a=[...document.querySelectorAll('.card')].map(c=>c.getBoundingClientRect());return a.every((r,i)=>a.every((q,j)=>i===j||r.right<=q.left||q.right<=r.left||r.bottom<=q.top||q.bottom<=r.top))})()"), "a new element covers a card");
+    await p.eval("document.querySelector('.in textarea').focus()"); await p.s("Input.insertText", { text: "dust" });
+    await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))"); await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await p.click("#chatMenu"); await p.click("text:Add an instruction"); await p.until("document.activeElement.closest('.rule')"); await p.s("Input.insertText", { text: "be brief" });
+    await p.eval("document.querySelector('.say textarea').focus()"); await p.s("Input.insertText", { text: "one" }); await p.key("Enter"); await p.until("document.querySelector('.assistant small')"); assert.equal(asked[0].content, "be brief"); assert.equal(asked[0].role, "system");
+    await right("document.querySelector('.talk .user')"); await p.key("ArrowDown"); await p.key("ArrowDown"); await p.key("Enter"); await p.until("document.querySelector('.say textarea').value==='one'&&!document.querySelector('.talk .user')");
+    await p.eval("document.querySelector('.say textarea').select()"); await p.s("Input.insertText", { text: "long" }); await p.key("Enter"); await p.until("document.querySelector('.live')"); await p.key("Escape"); await p.until("!document.querySelector('.float')");
+    await sleep(300); await p.eval("document.querySelector('.keys button').click()"); await p.click("#chatBtn"); await p.until("document.querySelector('.assistant small')?.textContent.includes('stopped')");
+    await p.goto(base); await p.until("document.querySelector('.in textarea')?.value==='dust'&&document.querySelector('.keys')"); await p.eval("[...document.querySelectorAll('.extra .bar2 button')].forEach(b=>b.click())"); await p.until("!document.querySelector('.extra')");
+    return p;
+  },
+  async "cooldown: a hot card stops the answer and holds the next message"() {
+    const p = await c.page();
+    await p.s("Page.addScriptToEvaluateOnNewDocument", { source: `window.EventSource=class{constructor(){window.heat=t=>this.onmessage({data:JSON.stringify({time:1,version:"x",machine:"",host:{cpu:"CPU"},gpus:[{id:"a",index:0,name:"NVIDIA GeForce RTX 3090",temp:t,util:9,fan:9,memUsed:1,memTotal:9,lost:false}],model:null})});setTimeout(()=>heat(50),50)}close(){}}` });
+    await p.goto(base); await p.click("#chatBtn"); await p.until("[...document.querySelectorAll('.with option')].some(o=>o.value.endsWith(' fake'))"); await p.eval("(()=>{const s=document.querySelector('.with select');s.value=[...s.options].find(o=>o.value.endsWith(' fake')).value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await p.click("#chatMenu"); await p.click("text:Cooldown"); await p.click("text:70 °C"); await p.until("document.querySelector('.cards').innerText.includes('70 °C')");
+    const say = async t => { await p.eval("document.querySelector('.say textarea').focus()"); await p.s("Input.insertText", { text: t }); await p.key("Enter"); }, users = "document.querySelectorAll('.talk .user:not(.queued)').length";
+    await say("long"); await p.until("document.querySelector('.live .answer')?.textContent.includes('more')"); await p.eval("heat(69)"); await sleep(150); assert.ok(await p.eval("!!document.querySelector('.live')"));
+    await p.eval("heat(71)"); await p.until("document.querySelector('.assistant .bad')?.textContent.includes('71 °C')");
+    await say("hi"); await p.until("document.querySelector('.queued')"); await p.eval("heat(65)"); await sleep(200); assert.equal(await p.eval(users), 1);
+    await p.eval("heat(62)"); await p.until(users + "===2&&document.querySelectorAll('.assistant small').length===2");
+    await p.eval("heat(80)"); await say("hi"); await p.click("text:Send now"); await p.until(users + "===3&&document.querySelectorAll('.assistant small').length===3");
     return p;
   },
   async "a problem in the header leads to its card, and the panel covers no cards"() {

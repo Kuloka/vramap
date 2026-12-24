@@ -234,9 +234,43 @@ func TestChat(t *testing.T) {
 	}
 }
 
+func TestSetModel(t *testing.T) {
+	got := ""
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = r.URL.Path + string(b)
+		if strings.Contains(got, "gone") {
+			w.WriteHeader(404)
+			fmt.Fprint(w, `{"error":"model 'gone' not found"}`)
+		}
+	}))
+	defer ts.Close()
+	s, _ := modelServer(t)
+	s.chats = []chatServer{{"ollama", ts.URL}}
+	for _, x := range []struct {
+		body string
+		code int
+		got  string
+	}{
+		{`{"model":"a","action":"load"}`, 204, `/api/generate{"model":"a","stream":false}`},
+		{`{"model":"a","action":"unload"}`, 204, `/api/generate{"keep_alive":0,"model":"a","stream":false}`},
+		{`{"model":"gone","action":"load"}`, 422, `/api/generate{"model":"gone","stream":false}`},
+		{`{"model":"a","action":"delete"}`, 400, ""}, {`{"action":"load"}`, 400, ""},
+	} {
+		got = ""
+		if w := ask(s, "POST", "/api/model", x.body, true); w.Code != x.code || got != x.got {
+			t.Errorf("%s: %d %s", x.body, w.Code, got)
+		}
+	}
+	ts.Close()
+	if w := ask(s, "POST", "/api/model", `{"model":"a","action":"load"}`, true); w.Code != 502 {
+		t.Error(w.Code)
+	}
+}
+
 func TestPrivate(t *testing.T) {
 	s, _ := modelServer(t)
-	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat"} {
+	for _, p := range []string{"/api/models", "/api/weights", "/api/machine", "/api/chat", "/api/model"} {
 		if w := ask(s, "POST", p, "", false); w.Code != http.StatusForbidden {
 			t.Errorf("%s without the header: %d", p, w.Code)
 		}

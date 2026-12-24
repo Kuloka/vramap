@@ -20,6 +20,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `source.go` where readings come from: this machine or a Linux one over the user's own ssh
 - `ollama.go` what Ollama has loaded, `models.go` finds .gguf files and returns their bytes by ID
 - `chat.go` test chat: lists models of Ollama and llama-server on this computer, streams one answer; the page names a server, never an address
+- `ui/src/talk.ts` the conversation, model loading and cooldown, works without the chat window; `menus.ts` what the right button offers where, `Menu.tsx` draws it
+- `ui/src/extras.ts`, `Extra.tsx` notes and the control panel on the board, `drag.ts` moves cards
 - `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
@@ -53,7 +55,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - Dark gray cards, thin curved lines with the label on the line.
 - One color per GPU, the same on its line, fans, memory bar and layers. Red means overheating, amber means a warning. Nothing else is red or amber.
 - Fan speed on screen follows the reported fan speed. A stopped fan stands still.
-- A card shows only name, load and temperature. The rest opens on click.
+- A card of hardware shows only name, load and temperature. The rest opens on click.
 - No gradients, glow, neon, shadows, glass, dot grid, emoji, purple on black, or stock icon sets. Corners at most 3px. No long dashes in text.
 - Motion is short, eases out and means something: a word from the model lights its line and layers. All CSS animations live in one block in `style.css`, under `prefers-reduced-motion:no-preference`.
 - Respect `prefers-reduced-motion`. Everything works from the keyboard. Aim for 60 fps with 8 GPUs.

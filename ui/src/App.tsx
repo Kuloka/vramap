@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { board } from "./board";
 import { BoardView } from "./BoardView";
 import { Chat } from "./Chat";
@@ -7,9 +7,12 @@ import { SCENES } from "./demo";
 import { feed, isDemo } from "./feed";
 import { Glyph, Logo } from "./Glyph";
 import { problems } from "./gpu";
+import { Menu } from "./Menu";
+import { itemsFor, type Target } from "./menus";
 import { Models } from "./Models";
 import { Panel } from "./Panel";
 import { storage } from "./storage";
+import { talk } from "./talk";
 import { LANGS, TEXT, type Lang } from "./text";
 
 function firstLang(): Lang {
@@ -23,12 +26,13 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
   const [chat, setChat] = useState(false);
+  const t = useSyncExternalStore(talk.subscribe, talk.snapshot), [menu, setMenu] = useState<{ x: number; y: number; target: Target } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  useEffect(() => feed.start(), []);
+  useEffect(() => { const stop = feed.start(); void talk.find(); return stop; }, []);
   useEffect(() => { document.documentElement.lang = LANGS.find(l => l.id === lang)!.code; }, [lang]);
 
   const select = useCallback((id: string) => setSelected(now => now === id ? null : id), []);
@@ -71,9 +75,19 @@ export function App() {
 
   const open = state && selected && (["cpu", "ram", "model"].includes(selected) || state.gpus.some(g => g.id === selected)) ? selected : null;
 
+  const openMenu = (x: number, y: number, target: Target) => { if (target.on !== "cooldown") void talk.find(); setMenu({ x, y, target }); };
+  const rightClick = (e: MouseEvent) => {
+    const at = e.target as Element, card = at.closest<HTMLElement>(".card"), said = at.closest<HTMLElement>("[data-i]");
+    // Fields and selected text keep the menu of the browser with its Copy and Paste.
+    if (at.closest("textarea,input,select,dialog,#menu") || (at.closest(".talk") && getSelection()?.toString())) return;
+    const target: Target | null = card ? { on: card.classList.contains("extra") ? "extra" : "card", id: card.dataset.id! } : said ? { on: "message", i: Number(said.dataset.i) } : at.closest(".float") ? { on: "chat" } : at.closest("#space") ? { on: "board" } : null;
+    if (target) { e.preventDefault(); openMenu(e.clientX, e.clientY, target); }
+  };
+  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click() };
+
   return (
-    <div className={isDemo ? "" : "live"}>
-      <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} />
+    <div className={isDemo ? "" : "live"} onContextMenu={rightClick}>
+      <BoardView state={state} online={online} lang={lang} L={L} selected={selected} onSelect={select} onCooldown={(x, y) => openMenu(x, y, { on: "cooldown" })} />
       <header>
         <h1><Logo />vramap</h1>
         <div className={"state" + (bad ? " bad" : "") + (hot ? " hot" : "")}>
@@ -114,7 +128,8 @@ export function App() {
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
-      {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} />}
+      {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={(x, y) => openMenu(x, y, { on: "chat" })} />}
+      {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
       {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
       {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
         onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}

@@ -194,6 +194,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "vramap ", version) })
 	mux.HandleFunc("/api/machine", s.private(s.setMachine))
 	mux.HandleFunc("/api/chat", s.private(s.chat))
+	mux.HandleFunc("/api/model", s.private(s.setModel))
 	mux.HandleFunc("/api/models", s.private(s.listModels))
 	mux.HandleFunc("/api/weights", s.private(s.readWeights))
 	return s.guard(mux)

@@ -45,6 +45,8 @@ export class Board {
   private shown: Node[] = [];
   private gpus: GPU[] = [];
   private shape = "";
+  /** Notes and the control panel, see extras.ts. */
+  private extras: string[] = [];
   /** A phone held upright: two columns of cards under each other instead of a wide board. */
   private tall = false;
   private listeners = new Set<() => void>();
@@ -62,7 +64,7 @@ export class Board {
 
   // For the button that puts moved cards back.
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
-  isMoved = () => this.shown.some(n => this.placeKey(n.id) in this.moved);
+  isMoved = () => this.shown.some(n => !this.extras.includes(n.id) && this.placeKey(n.id) in this.moved);
   private placeKey(id: string) { return this.tall ? "tall " + id : id; }
   private saveMoved() { if (!isDemo) storage.set("places", JSON.stringify(this.moved)); for (const f of this.listeners) f(); }
 
@@ -83,6 +85,25 @@ export class Board {
     const shape = JSON.stringify(gpus.map(g => [g.id, g.lost ? 0 : has(g.fan)]));
     if (shape !== this.shape) { this.shape = shape; this.arrange(); }
   }
+
+  setExtras(ids: string[]) {
+    if (ids.join() === this.extras.join()) return;
+    this.extras = ids;
+    if (this.shown.length) this.arrange();
+  }
+  /** Gives a new element its place: the free one nearest to a point of the window. */
+  place(id: string, x: number, y: number) {
+    const X = (x - this.cam.x) / this.cam.z, Y = (y - this.cam.y) / this.cam.z, gap = 20;
+    const free = (a: number, b: number) => this.shown.every(n => Math.abs((n.to ?? [n.x])[0] - a) >= W + gap || Math.abs((n.to ?? [0, n.y])[1] - b) >= H + gap);
+    let best: Point = [X, Y];
+    search: for (let r = 0; r < 3000; r += 20) for (let i = 0; i < 24; i++) {
+      const a = X + r * Math.cos(i * Math.PI / 12), b = Y + r * Math.sin(i * Math.PI / 12);
+      if (free(a, b)) { best = [a, b]; break search; }
+    }
+    this.moved[this.placeKey(id)] = [Math.round(best[0]), Math.round(best[1])];
+    this.saveMoved();
+  }
+  forget(id: string) { delete this.moved[id]; delete this.moved["tall " + id]; this.saveMoved(); }
 
   private arrange() {
     this.tall = innerWidth <= 700 && innerHeight > innerWidth;
@@ -108,6 +129,9 @@ export class Board {
       put(g.id, r ? COL : -COL, (k - (m - 1) / 2) * STEP);
     });
     }
+    // An element without a place, after the window was turned: under all the cards.
+    const under = Math.max(...this.shown.map(n => n.to ? n.to[1] : n.y)) + H + 40;
+    this.extras.forEach((id, i) => put(id, i % 2 ? SIDE : -SIDE, under + (i >> 1) * (H + 40)));
     if (!this.touched) old.size ? this.glide() : this.fit();
     this.paint();
   }
@@ -131,7 +155,7 @@ export class Board {
   }
   /** Puts moved cards back. */
   tidy() {
-    for (const n of this.shown) delete this.moved[this.placeKey(n.id)];
+    for (const n of this.shown) if (!this.extras.includes(n.id)) delete this.moved[this.placeKey(n.id)];
     this.touched = false; this.arrange(); this.saveMoved();
   }
 

@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type PointerEvent } from "react";
 import { Backdrop } from "./Backdrop";
 import { board } from "./board";
 import { Card, Line } from "./Card";
+import { ExtraCard } from "./Extra";
+import { extras } from "./extras";
 import { isDemo } from "./feed";
 import { colorOf, cpuName, gb, has, isFanDead, isHot, isNarrow, isWarm, placeOf, ramText, short } from "./gpu";
 import { CpuPicture, GpuPicture, ModelPicture, RamPicture } from "./Pictures";
@@ -15,14 +17,16 @@ interface Props {
   L: Text;
   selected: string | null;
   onSelect: (id: string) => void;
+  onCooldown: (x: number, y: number) => void;
 }
 
 export function BoardView(props: Props) {
   const { state, online } = props;
   const space = useRef<HTMLDivElement>(null), fingers = useRef(new Map<number, [number, number]>()), pinch = useRef(0);
 
+  const more = useSyncExternalStore(extras.subscribe, extras.snapshot);
   // Before the browser paints, so new cards never flash in the corner.
-  useLayoutEffect(() => { if (state) board.sync(state.gpus, online); }, [state, online]);
+  useLayoutEffect(() => { if (state) { board.setExtras(more.map(e => e.id)); board.sync(state.gpus, online); } }, [state, online, more]);
   useEffect(() => board.start(), []);
   useEffect(() => {
     // React adds wheel listeners as passive, and a passive one cannot stop the page from zooming.
@@ -34,6 +38,7 @@ export function BoardView(props: Props) {
   }, []);
 
   const down = (e: PointerEvent) => {
+    if (e.button === 2) return; // opens the menu
     fingers.current.set(e.pointerId, [e.clientX, e.clientY]); pinch.current = 0;
     space.current!.setPointerCapture(e.pointerId); space.current!.classList.add("pan");
   };
@@ -58,7 +63,7 @@ export function BoardView(props: Props) {
       <Backdrop />
       <div id="world" ref={board.worldRef}>
         <svg id="lines" className={state && state.gpus.length > 4 ? "many" : ""} aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
-        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}</div>
+        <div id="cards" className={state && state.gpus.length > 4 ? "many" : ""}>{state && <Cards {...props} state={state} />}{state && more.map(e => <ExtraCard key={e.id} extra={e} lang={props.lang} L={props.L} onCooldown={props.onCooldown} />)}</div>
       </div>
     </div>
   );
