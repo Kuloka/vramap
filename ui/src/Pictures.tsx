@@ -71,7 +71,7 @@ export function CpuPicture({ util }: { util: number }) {
       {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M84 ${38 + i * 8}H180M${100 + i * 8} 22V118`} stroke="#4b4e53" />)}
       <rect x={84} y={22} width={96} height={96} fill="#202225" stroke="#36393d" />
       <rect x={92} y={30} width={80} height={80} fill="#2b2d30" />
-      <rect x={92} y={110 - h} width={80} height={h} fill="#777a80" />
+      <rect className="level" x={92} y={30} width={80} height={80} style={{ transform: `scaleY(${h / 80})` }} fill="#777a80" />
       <path d="M112 30V110M132 30V110M152 30V110M92 50H172M92 70H172M92 90H172" stroke="#202225" strokeWidth={2} />
     </>
   );
@@ -81,7 +81,7 @@ export function RamPicture({ share }: { share: number }) {
   return [78, 108, 138, 168].map(x => (
     <g key={x}>
       <rect x={x} y={22} width={18} height={96} fill="#2b2d30" />
-      <rect x={x} y={118 - 96 * share} width={18} height={96 * share} fill="#777a80" />
+      <rect className="level" x={x} y={22} width={18} height={96} style={{ transform: `scaleY(${share})` }} fill="#777a80" />
       <path d={`M${x} 34h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18m-18 12h18`} stroke="#161718" strokeWidth={2} />
     </g>
   ));
@@ -98,6 +98,6 @@ export function ModelPicture({ state }: { state: State }) {
       const g = state.gpus.find(g => g.index === devices[k].gpu);
       fill = g ? colorOf(state, g) : "#55585d";
     }
-    return <rect key={i} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
+    return <rect key={i} className="layer" style={{ animationDelay: i * 28 + "ms" }} x={24 + i * 4.5} y={36} width={2.6} height={68} fill={fill} />;
   });
 }

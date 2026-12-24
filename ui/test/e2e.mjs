@@ -83,9 +83,21 @@ const checks = {
     const say = async t => { await p.eval("document.querySelector('textarea').focus()"); await p.s("Input.insertText", { text: t }); await p.key("Enter"); }, last = "[...document.querySelectorAll('.talk .assistant')].at(-1)";
     await say("hi"); await p.until(`${last}?.querySelector('small')`); const a = await p.eval(last + ".innerText"); assert.match(a, /Привет <b>/); assert.match(a, /56 tokens\/s.*1,234/); assert.match(a, /Reasoning/);
     await say("fail"); await p.until(`${last}.innerText.includes('out of memory')`);
-    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.click("text:Stop"); await p.until(`${last}.innerText.includes('stopped')`);
+    await say("long"); await p.until(`${last}.innerText.includes('more')`); await p.until("document.querySelector('.card[data-talk] .layer')"); await p.click("text:Stop"); await p.until(`${last}.innerText.includes('stopped')`);
     for (let i = 0; i < 40 && !cut; i++) await sleep(50); assert.ok(cut, "the model goes on after Stop");
-    await p.key("Escape"); await p.until("!document.querySelector('dialog')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
+    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.click("#chatBtn"); await p.until("document.querySelectorAll('.talk .user').length===3"); await p.click("text:Clear"); await p.until("!document.querySelector('.talk .user')");
+    return p;
+  },
+  async "chat window: drag, pull the corner, keyboard, place after a reload"() {
+    const p = await c.page(); await p.goto(base); await p.eval("document.querySelector('#chatBtn').focus()"); await p.key("Enter"); await p.until("document.activeElement.tagName==='TEXTAREA'"); await sleep(400);
+    const at = () => p.eval("(()=>{const r=document.querySelector('.float').getBoundingClientRect();return[r.x,r.y,r.width,r.height].map(Math.round)})()"), m = (type, x, y, buttons = 0) => p.s("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+    const drag = async (x, y, dx, dy) => { await m("mouseMoved", x, y); await m("mousePressed", x, y, 1); for (let i = 1; i <= 8; i++) await m("mouseMoved", x + dx * i / 8, y + dy * i / 8, 1); await m("mouseReleased", x + dx, y + dy); await sleep(500); };
+    const home = await at(); await drag(home[0] + 150, home[1] + 20, -500, 60); const [x, y, w, h] = await at(); assert.deepEqual([x, y, w, h], [home[0] - 500, home[1] + 60, home[2], home[3]]);
+    await drag(x + w - 4, y + h - 4, 80, -100); const big = await at(); assert.ok(Math.abs(big[2] - w - 80) < 6 && Math.abs(big[3] - h + 100) < 6, String(big));
+    await drag(x + 100, y + 20, 0, 600); const low = await at(); assert.ok(low[1] + low[3] <= 900, "the window stays below the edge " + low);
+    await p.goto(base); await p.eval("document.querySelector('#chatBtn').focus()"); await p.key("Enter"); await p.until("document.querySelector('.float')"); await sleep(400); assert.deepEqual(await at(), low);
+    await p.eval("document.querySelector('.grip h2').focus()"); await p.key("ArrowLeft"); await sleep(400); assert.equal((await at())[0], low[0] - 24); await p.key("Home"); await sleep(400); assert.deepEqual(await at(), home);
+    await p.key("Escape"); await p.until("!document.querySelector('.float')"); await p.until("document.activeElement.id==='chatBtn'");
     return p;
   },
   async "a problem in the header leads to its card, and the panel covers no cards"() {

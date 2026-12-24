@@ -36,7 +36,7 @@ The same works on the demo page: the file is read by the browser and is not uplo
 
 ## Test chat
 
-The Chat button sends a message to a model on this computer and shows the answer, its speed and the cards at work. It finds Ollama and `llama-server` on port 8080 by itself, `-llama-port` sets another port. The messages go nowhere else. A model that is not loaded yet is loaded first, as with any other message to Ollama.
+The Chat button sends a message to a model on this computer and shows the answer, its speed and the cards at work. It finds Ollama and `llama-server` on port 8080 by itself, `-llama-port` sets another port. Drag the window by its title, pull its corner, double-click the title to put it back. The messages go nowhere else. A model that is not loaded yet is loaded first, as with any other message to Ollama.
 
 ## A server without a screen
 

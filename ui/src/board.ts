@@ -13,6 +13,8 @@ type Point = [x: number, y: number];
 /** One card on the board with its elements. Ref callbacks are made once, so React does not detach them on every render. */
 class Node {
   x = 0; y = 0;
+  /** Where the card glides to, null when it stands. */
+  to: Point | null = null;
   angle = 0; speed = 0; flow = Math.random();
   gpu: GPU | null = null;
   card: HTMLElement | null = null;
@@ -35,8 +37,10 @@ export class Board {
   private cam = { x: 0, y: 0, z: 1 };
   /** Where the camera glides to, null when it stands. */
   private goal: { x: number; y: number; z: number } | null = null;
-  /** Room on the right taken by the open panel. */
-  private inset = 0;
+  /** Room on the right taken by open windows. */
+  private rooms: Record<string, number> = {};
+  /** How lively the model talks right now, 0 to 1. Every word sets it to 1, then it fades. */
+  private talk = 0;
   private all = new Map<string, Node>();
   private shown: Node[] = [];
   private gpus: GPU[] = [];
@@ -87,7 +91,8 @@ export class Board {
     this.shown = [];
     const put = (id: string, x: number, y: number) => {
       const n = this.node(id);
-      [n.x, n.y] = this.moved[this.placeKey(id)] ?? [x, y];
+      const p = this.moved[this.placeKey(id)] ?? [x, y];
+      if (old.has(n) && !this.still.matches) n.to = [p[0], p[1]]; else { [n.x, n.y] = p; n.to = null; }
       if (!old.has(n)) n.angle = n.speed = 0;
       this.shown.push(n);
     };
@@ -103,19 +108,21 @@ export class Board {
       put(g.id, r ? COL : -COL, (k - (m - 1) / 2) * STEP);
     });
     }
-    if (!this.touched) this.fit();
+    if (!this.touched) old.size ? this.glide() : this.fit();
     this.paint();
   }
 
   /** The "Fit" button: shows the whole board, the cards stay where the user put them. */
   showAll() { this.touched = false; this.glide(); }
   /** Makes room for the panel, so it does not cover the cards. After the user moved the view it stays as it is. */
-  setPanel(open: boolean) {
-    const inset = open && innerWidth > 1240 ? 320 : 0;
-    if (inset === this.inset) return;
-    this.inset = inset;
-    if (!this.touched) this.glide();
+  setRoom(who: string, width: number) {
+    const was = this.inset;
+    this.rooms[who] = width;
+    if (was !== this.inset && !this.touched) this.glide();
   }
+  private get inset() { return Math.max(0, ...Object.values(this.rooms)); }
+  /** A word has come from the model: the light runs along its line and through its layers. */
+  word() { this.talk = 1; }
   private glide() {
     const from = { ...this.cam };
     this.fit();
@@ -132,7 +139,8 @@ export class Board {
     this.goal = null;
     const v = this.shown;
     if (!v.length) return;
-    const x0 = Math.min(...v.map(n => n.x)), y0 = Math.min(...v.map(n => n.y)), x1 = Math.max(...v.map(n => n.x)) + W, y1 = Math.max(...v.map(n => n.y)) + H;
+    const xs = v.map(n => n.to ? n.to[0] : n.x), ys = v.map(n => n.to ? n.to[1] : n.y);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs) + W, y1 = Math.max(...ys) + H;
     const slim = innerWidth <= 700, top = slim ? 84 : 102, bottom = slim ? (isDemo ? 122 : 74) : 84, side = slim ? 10 : 36;
     const w = innerWidth - side * 2 - this.inset, h = innerHeight - top - bottom, c = this.cam;
     c.z = Math.max(.15, Math.min(1.15, w / (x1 - x0), h / (y1 - y0)));
@@ -157,7 +165,7 @@ export class Board {
   }
 
   get scale() { return this.cam.z; }
-  move(n: Node, x: number, y: number) { n.x = x; n.y = y; this.dirty = true; }
+  move(n: Node, x: number, y: number) { n.to = null; n.x = x; n.y = y; this.dirty = true; }
   /** Remembers the place of a card after the user moved it. */
   keep(n: Node) {
     this.touched = true; this.moved[this.placeKey(n.id)] = [Math.round(n.x), Math.round(n.y)];
@@ -165,7 +173,7 @@ export class Board {
   }
 
   /** True when the panel on the right would cover the card, it opens on the left then. */
-  onRight(id: string) { return (this.touched || innerWidth <= 1240) && this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
+  onRight(id: string) { return !!this.rooms.chat || (this.touched || innerWidth <= 1240) && this.cam.x + (this.node(id).x + W / 2) * this.cam.z > innerWidth / 2; }
 
   private paint() {
     this.dirty = false;
@@ -208,6 +216,17 @@ export class Board {
     return () => cancelAnimationFrame(id);
   }
 
+  private talking(dt: number) {
+    const n = this.node("model"), { run, card } = n;
+    this.talk = this.still.matches ? 0 : Math.max(0, this.talk - dt * 1.6);
+    const on = this.talk > 0;
+    if (card && card.hasAttribute("data-talk") !== on) card.toggleAttribute("data-talk", on);
+    if (!run) return;
+    if (!on) { if (run.style.display !== "none") run.style.display = "none"; return; }
+    n.flow = (n.flow + dt * 1.5) % 1;
+    run.style.display = ""; run.style.opacity = this.talk.toFixed(2); run.style.strokeDashoffset = (n.flow * 25).toFixed(2);
+  }
+
   private frame(now: number) {
     const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
     if (this.goal) {
@@ -216,9 +235,17 @@ export class Board {
       if (Math.abs(g.x - c.x) + Math.abs(g.y - c.y) + Math.abs(g.z - c.z) * 500 < .5) { Object.assign(c, g); this.goal = null; }
       this.dirty = true;
     }
+    for (const n of this.shown) if (n.to) {
+      const k = 1 - Math.exp(-dt * 11);
+      n.x += (n.to[0] - n.x) * k; n.y += (n.to[1] - n.y) * k;
+      if (Math.abs(n.to[0] - n.x) + Math.abs(n.to[1] - n.y) < .5) { [n.x, n.y] = n.to; n.to = null; }
+      this.dirty = true;
+    }
     if (this.dirty) this.paint();
+    this.talking(dt);
     for (const n of this.shown) {
       const g = n.gpu, run = n.run;
+      if (n.id === "model") continue;
       if (!g) { if (run && run.style.display !== "none") run.style.display = "none"; continue; }
       const off = !this.online || g.lost || this.still.matches, util = off ? 0 : g.util || 0;
       // Slower than a real fan on purpose: above this speed the blades would seem to turn backwards on a 60 Hz screen.

@@ -11,8 +11,8 @@ interface Props { onModels: () => void; onLog: () => void; id: string; state: St
 /** The details of one card. The parent gives it a key, so the side is chosen once per opening and stays. */
 export function Panel({ id, state, history, lang, L, onClose, onModels, onLog }: Props) {
   const box = useRef<HTMLElement>(null);
-  useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setPanel(true); }, [id]);
-  useLayoutEffect(() => () => board.setPanel(false), []);
+  useLayoutEffect(() => { box.current!.classList.toggle("west", board.onRight(id)); board.setRoom("panel", innerWidth > 1240 && !box.current!.classList.contains("west") ? 320 : 0); }, [id]);
+  useLayoutEffect(() => () => board.setRoom("panel", 0), []);
 
   const rows: [GlyphName, string, string][] = [], notes: string[] = [];
   const add = (icon: GlyphName, k: string, v: string | false) => { if (v) rows.push([icon, k, v]); };

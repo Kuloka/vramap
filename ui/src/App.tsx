@@ -22,8 +22,9 @@ export function App() {
   const [lang, setLang] = useState(firstLang), L = TEXT[lang];
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
+  const [chat, setChat] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [dialog, setDialog] = useState<"models" | "connect" | "chat" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -85,7 +86,7 @@ export function App() {
       </header>
       <div className="bar top">
         <button className="word" id="modelsBtn" aria-label={L.models} title={L.models} onClick={() => setDialog("models")}><Glyph name="layers" /><span>{L.models}</span></button>
-        {!isDemo && <button className="word" id="chatBtn" aria-label={L.chatTitle} title={L.chatTitle} onClick={() => setDialog("chat")}><Glyph name="chat" /><span>{L.chat}</span></button>}
+        {!isDemo && <button className="word" id="chatBtn" aria-pressed={chat} aria-label={L.chatTitle} title={L.chatTitle} onClick={() => setChat(!chat)}><Glyph name="chat" /><span>{L.chat}</span></button>}
         <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
         {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span><span className="brief">{L.logShort}</span></button>}
         <span id="langs" role="group" aria-label={L.language}>
@@ -113,7 +114,7 @@ export function App() {
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
       {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
-      {dialog === "chat" && <Chat state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
+      {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} />}
       {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
       {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
         onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Dialog } from "./Dialog";
+import { board } from "./board";
+import { Float } from "./Float";
 import { Glyph } from "./Glyph";
 import { colorOf, fmt, gb, has, short } from "./gpu";
 import { storage } from "./storage";
@@ -39,12 +40,15 @@ export function Chat({ state, lang, L, onClose }: { state: State | null; lang: L
     const before: Message[] = [...kept, { role: "user", content: said.trim() }], a: Message = { role: "assistant", content: "", model: model.name };
     keep(before); setText(""); setBusy(true);
     const abort = stop.current = new AbortController(), start = performance.now();
-    let first = 0, end = 0, buffer = "";
+    let first = 0, end = 0, buffer = "", shown = 0, frame = 0;
     // The text goes straight into the page: React would redraw everything for every word.
     const show = () => {
+      frame = 0;
       if (!answer.current || !log.current) return;
       const l = log.current, low = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
-      answer.current.textContent = a.content; thought.current!.textContent = a.content ? "" : a.thought ?? "";
+      // Everything that came since the last frame fades in together.
+      if (a.content.length > shown) { const s = document.createElement("span"); s.textContent = a.content.slice(shown); shown = a.content.length; answer.current.append(s); }
+      thought.current!.textContent = a.content ? "" : a.thought ?? "";
       wait.current!.hidden = !!(a.content || a.thought);
       if (low) l.scrollTop = l.scrollHeight;
     };
@@ -53,7 +57,7 @@ export function Chat({ state, lang, L, onClose }: { state: State | null; lang: L
       const c = JSON.parse(line.slice(5)) as Chunk;
       if (c.error) throw new Error(typeof c.error === "string" ? c.error : c.error.message);
       const d = c.choices?.[0]?.delta, think = d?.reasoning_content ?? d?.reasoning ?? "";
-      if (d?.content || think) { end = performance.now(); first ||= end; a.content += d?.content ?? ""; a.thought = (a.thought ?? "") + think; show(); }
+      if (d?.content || think) { end = performance.now(); first ||= end; a.content += d?.content ?? ""; a.thought = (a.thought ?? "") + think; frame ||= requestAnimationFrame(show); if (!state?.machine) board.word(); }
       if (c.timings?.predicted_per_second) a.speed = c.timings.predicted_per_second;
       if (c.usage?.completion_tokens) a.tokens = c.usage.completion_tokens;
     };
@@ -74,15 +78,15 @@ export function Chat({ state, lang, L, onClose }: { state: State | null; lang: L
     if (first) a.first = (first - start) / 1000;
     // llama.cpp reports its own speed. For others it is measured here: the first token is ready when the clock starts, so it is not counted.
     if (!a.speed && a.tokens && a.tokens > 1 && end > first) a.speed = (a.tokens - 1) / (end - first) * 1000;
-    stop.current = null;
+    cancelAnimationFrame(frame); stop.current = null;
     keep([...before, a]); setBusy(false); input.current?.focus();
   };
   const key = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } };
 
   const where = (m: ChatModel) => m.server === "ollama" ? "Ollama" : m.server;
-  const facts = (m: Message) => [m.stopped && L.chatStopped, m.speed && `${fmt(lang, m.speed, m.speed < 10 ? 1 : 0)} ${L.perSecond}`, m.first !== undefined && `${L.firstWord} ${fmt(lang, m.first, m.first < 1 ? 2 : 1)} ${L.sec}`, m.tokens && `${L.tokens}: ${fmt(lang, m.tokens)}`, m.model].filter(Boolean).join(", ");
+  const facts = (m: Message) => [m.stopped && L.chatStopped, m.speed && (m.tokens ?? 0) >= 20 && `${fmt(lang, m.speed, m.speed < 10 ? 1 : 0)} ${L.perSecond}`, m.first !== undefined && `${L.firstWord} ${fmt(lang, m.first, m.first < 1 ? 2 : 1)} ${L.sec}`, m.tokens && `${L.tokens}: ${fmt(lang, m.tokens)}`, m.model].filter(Boolean).join(", ");
   return (
-    <Dialog small title={L.chatTitle} L={L} onClose={onClose}>
+    <Float name="chat" title={L.chatTitle} L={L} onClose={onClose}>
       <div className="chat">
         {models && !models.length ? (
           <section className="empty"><Glyph name="chat" /><h3>{refused ? L.chatPrivate : L.chatNone}</h3>{!refused && <><p>{L.chatHow}</p><button className="main" onClick={() => void find()}>{L.again}</button></>}</section>
@@ -104,7 +108,7 @@ export function Chat({ state, lang, L, onClose }: { state: State | null; lang: L
                 {m.role === "assistant" && <small>{facts(m)}</small>}
               </div>
             ))}
-            {busy && <div className="assistant"><p className="thinks" ref={thought} /><p ref={answer} /><p className="thinks" ref={wait}>{L.chatWait}</p></div>}
+            {busy && <div className="assistant live"><p className="thinks" ref={thought} /><p className="answer" ref={answer} /><p className="thinks wait" ref={wait}><span className="bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>{L.chatWait}</p></div>}
           </div>
           {state && !state.machine && state.gpus.length > 0 && (
             <ul className="cards">{state.gpus.map(g => <li key={g.id} style={{ "--c": colorOf(state, g) } as CSSProperties}><i><b style={{ width: `${has(g.util) ? g.util : 0}%` }} /></i>
@@ -116,6 +120,6 @@ export function Chat({ state, lang, L, onClose }: { state: State | null; lang: L
           </div>
         </>}
       </div>
-    </Dialog>
+    </Float>
   );
 }

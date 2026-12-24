@@ -27,7 +27,7 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `ui/src/demo.ts` simulation with the same data shape as `/api/events`
 - `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` all languages
 - `ui/src/gguf.ts` reads model files, `quant.ts` unpacks weights, `plan.ts` calculates what fits
-- `ui/src/Models.tsx`, `Weights.tsx`, `Chat.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board
+- `ui/src/Models.tsx`, `Weights.tsx`, `Chat.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board, `Float.tsx` a movable window beside the working board
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - On a phone held upright `board.ts` uses its own layout (`tall`) and saves card places apart from the wide one
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
@@ -55,4 +55,5 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - Fan speed on screen follows the reported fan speed. A stopped fan stands still.
 - A card shows only name, load and temperature. The rest opens on click.
 - No gradients, glow, neon, shadows, glass, dot grid, emoji, purple on black, or stock icon sets. Corners at most 3px. No long dashes in text.
+- Motion is short, eases out and means something: a word from the model lights its line and layers. All CSS animations live in one block in `style.css`, under `prefers-reduced-motion:no-preference`.
 - Respect `prefers-reduced-motion`. Everything works from the keyboard. Aim for 60 fps with 8 GPUs.

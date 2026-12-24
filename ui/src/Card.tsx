@@ -45,12 +45,12 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
     if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y;
     if (!f.go && Math.hypot(dx, dy) < 5) return;
-    f.go = true;
+    f.go = true; node.card!.dataset.lift = "";
     board.move(node, f.nx + dx / board.scale, f.ny + dy / board.scale);
   };
   const up = () => {
     const f = from.current;
-    from.current = null;
+    from.current = null; delete node.card!.dataset.lift;
     done.current = !!f;
     if (f?.go) board.keep(node); else if (f) onSelect(id);
   };
@@ -59,7 +59,7 @@ export function Card({ id, kind, name, model, sub, title, big = "", label, tone 
     <div ref={node.cardRef} className={"card" + (tone && " " + tone) + (selected ? " sel" : "")} style={{ "--c": color } as CSSProperties}
       tabIndex={0} role="button" aria-label={label} title={title}
       onClick={() => { if (!done.current) onSelect(id); done.current = false; }}
-      onKeyDown={keyDown} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { from.current = null; }}>
+      onKeyDown={keyDown} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { from.current = null; delete node.card!.dataset.lift; }}>
       <svg viewBox="0 0 264 140" aria-hidden="true">{children}</svg>
       <div className="body">
         <div className="head"><Icon kind={kind} name={model} /><div className="name">{name}</div></div>
@@ -77,7 +77,7 @@ export function Line({ id, tone, color, text = "" }: { id: string; tone?: string
   return (
     <g className={tone} style={{ "--c": color } as CSSProperties}>
       <path ref={node.pathRef} />
-      <path ref={node.runRef} className="run" pathLength={100} strokeDasharray="5 95" />
+      <path ref={node.runRef} className="run" pathLength={100} strokeDasharray={id === "model" ? "4 21" : "5 95"} />
       <text ref={node.labelRef}>{text}</text>
     </g>
   );
