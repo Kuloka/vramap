@@ -58,6 +58,8 @@ class Node {
   got = 0; lit = 0; said = 0;
   /** How the card leans towards the pointer, -1 to 1, and where it is going. */
   lean: Point = [0, 0]; aim: Point = [0, 0];
+  /** A finger also sends mouse events, but the card leans only to a real mouse. */
+  mouse = false;
   readonly cardRef = (e: HTMLElement | null) => { this.card = e; };
   readonly pathRef = (e: SVGPathElement | null) => { this.path = e; };
   readonly runRef = (e: SVGPathElement | null) => { this.run = e; };
