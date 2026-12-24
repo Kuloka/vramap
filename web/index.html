@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111213">
+<title>gpuboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23111213' d='M0 0h16v16H0z'/%3E%3Cpath stroke='%23ececec' fill='none' d='M4 3C10 3 6 13 12 13'/%3E%3Cpath fill='%23ececec' d='M1 1h4v4H1zM11 11h4v4h-4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="space"><div id="world"><svg id="lines" aria-hidden="true"></svg><div id="cards"></div></div></div>
+<header><h1>gpuboard</h1><p id="status" aria-live="polite" aria-atomic="true"></p></header>
+<div class="bar top"><button id="logBtn"></button><button id="lang"></button><input type="file" id="logFile" accept=".log,.txt,text/plain" hidden></div>
+<div class="bar left" id="demo" hidden><span id="scenes" role="group"></span><span class="grp"><button id="less" aria-label="-1">−</button><output id="count"></output><button id="more" aria-label="+1">+</button></span></div>
+<div class="bar right"><button id="out" aria-label="-">−</button><button id="fit"></button><button id="in" aria-label="+">+</button></div>
+<aside id="panel" hidden></aside>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

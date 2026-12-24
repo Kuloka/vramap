@@ -1,0 +1,41 @@
+package main
+
+// State is one snapshot of the machine, sent to the browser as JSON.
+// Pointers are used where a sensor may be missing: null means "no reading".
+type State struct {
+	Time    int64  `json:"time"`
+	Version string `json:"version"`
+	Error   string `json:"error,omitempty"` // "", "no-nvidia-smi", "nvidia-smi-failed"
+	Host    Host   `json:"host"`
+	GPUs    []GPU  `json:"gpus"`
+	Model   *Model `json:"model"`
+}
+
+type Host struct {
+	CPU      string   `json:"cpu"`
+	CPUUtil  *float64 `json:"cpuUtil"`
+	CPUTemp  *float64 `json:"cpuTemp"`
+	RAMUsed  *float64 `json:"ramUsed"`  // MiB
+	RAMTotal *float64 `json:"ramTotal"` // MiB
+}
+
+type GPU struct {
+	ID         string   `json:"id"`
+	Index      int      `json:"index"`
+	Name       string   `json:"name"`
+	Temp       *float64 `json:"temp"`
+	Fan        *float64 `json:"fan"` // percent
+	Util       *float64 `json:"util"`
+	MemUsed    *float64 `json:"memUsed"`  // MiB
+	MemTotal   *float64 `json:"memTotal"` // MiB
+	Power      *float64 `json:"power"`
+	PowerLimit *float64 `json:"powerLimit"`
+	Clock      *float64 `json:"clock"`
+	ClockMax   *float64 `json:"clockMax"`
+	Gen        *float64 `json:"gen"`
+	GenMax     *float64 `json:"genMax"`
+	Width      *float64 `json:"width"`
+	WidthMax   *float64 `json:"widthMax"`
+	Throttle   bool     `json:"throttle"` // slowed down by heat
+	Lost       bool     `json:"lost"`     // was here, does not answer now
+}
