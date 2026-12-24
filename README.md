@@ -20,13 +20,31 @@ To get the layers, start llama.cpp with `-v` and save its output:
 
 You can also open the log with the button or drop it on the page.
 
+On Windows `gpuboard-app-windows-amd64.exe` is the same program that opens in its own window and stops when you close it. The window is drawn by Edge or Chrome that is already installed. `-app` does the same in the ordinary build. The files are not signed, so Windows may show a warning.
+
+A model loaded in Ollama on this computer appears by itself. Ollama does not say how it split a model, so with several cards only the total is shown.
+
+## Look inside a model
+
+The Models button lists the GGUF files of Ollama, LM Studio, Hugging Face and llama.cpp. `-models folder` adds yours, and any `.gguf` file can be dropped on the page.
+
+- A map of all tensors, and for each one its weights, spread and format. Large tensors are sampled, the page says how much was read.
+- How the layers would fit into the free memory of your cards, and the `llama-server` command for it. This is a calculation, not a measurement.
+- IQ1, IQ2, IQ3 and TQ weights cannot be shown yet. Split models can be viewed part by part, without the calculation.
+
+The same works on the demo page: the file is read by the browser and is not uploaded.
+
 ## A server without a screen
 
-Keep gpuboard local and use an SSH tunnel:
+The Connect button, or this command, shows another Linux machine over your own SSH:
+
+    gpuboard -ssh user@server
+
+You need a login with a key. Nothing is installed there: a short shell script goes through the connection and reads `nvidia-smi` and `/proc`. Or run gpuboard on the server and use a tunnel:
 
     ssh -L 7070:127.0.0.1:7070 user@server
 
-`-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust.
+`-addr 0.0.0.0:7070` opens the board to the whole network. There is no password, so do this only on a network you trust. Model files and the SSH connection are switched off then.
 
 ## What the board shows, and what it does not
 
@@ -39,7 +57,12 @@ Keep gpuboard local and use an SSH tunnel:
 
 ## Tested
 
-Parsers and card loss are tested with recorded-style sample output, and the page in Chrome. It has not been tried on a real multi-GPU server yet. If you have one, please open an issue and say what works and what breaks.
+- On a real computer with Windows 11 and one RTX 4090, with models from Ollama, and in WSL.
+- The numbers of every weight format are compared with the ggml library.
+- The SSH part was run against a real Linux through a stand-in for `ssh`, not yet over a real network.
+- Several cards, card loss and overheating were tested only with sample data. The ARM build was never started.
+
+If you have a server with several cards, please open an issue and say what works and what breaks.
 
 ## Build
 
@@ -47,14 +70,17 @@ Go 1.22 or newer, no dependencies. The built page is in the repository, so Node 
 
     go build .
 
-The page is React and TypeScript in `ui/`. To change it you need Node 22.12 or newer:
+The page is React and TypeScript in `ui/`. To change it you need Node 22.18 or newer:
 
     cd ui
     npm ci
     npm run dev          live page, takes data from a running gpuboard, or add ?demo to the address
     npm run build        checks the types and builds into web/
 
-    ./build.sh 0.1.0     the page, all systems and docs/index.html for GitHub Pages (needs Node and Python)
+    npm test             weights, model files, texts
+    npm run e2e          the whole program in Chrome or Edge
+
+    ./build.sh 0.1.0     the page, all systems and the demo in docs/ for GitHub Pages (needs Node and Python)
 
 ## License
 

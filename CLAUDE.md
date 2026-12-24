@@ -7,8 +7,9 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `go test ./...` and `go vet ./...` before every commit, also `GOOS=windows go vet ./...`
 - `go run . -demo` opens the simulation, no GPU needed
 - `cd ui && npm ci && npm run build` checks the types and builds the page into `web/`. Do it after every change in `ui/` and commit `web/` too, `go build` embeds it
+- `cd ui && npm test` checks weights, model files and texts, `npm run e2e` drives the whole program in Chrome
 - `cd ui && npm run dev` serves the page with reload, `/api` goes to gpuboard on port 7070
-- `./build.sh 0.2.0` builds the page, all systems into `dist/` and the demo page into `docs/index.html`
+- `./build.sh 0.2.0` builds the page, all systems into `dist/` and the demo page into `docs/demo/index.html`
 
 ## Files
 
@@ -16,15 +17,20 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `nvidia.go` reads `nvidia-smi`; a card that stops answering stays in the list with `lost: true`
 - `llamalog.go` finds in a llama.cpp log which layers are on which card
 - `host_linux.go`, `host_windows.go` CPU and memory
+- `source.go` where readings come from: this machine or a Linux one over the user's own ssh
+- `ollama.go` what Ollama has loaded, `models.go` finds .gguf files and returns their bytes by ID
+- `window.go` the app window: Edge or Chrome with `--app=`; `tools/icon.py` makes the exe icon (`.syso`)
 - `state.go` the data contract between the program and the page; `null` means "no sensor"
 - `ui/` page sources, React + TypeScript + Vite. `web/` is the build, never edit it by hand
 - `ui/src/types.ts` the same contract as `state.go` (`Model` is in `llamalog.go`), change both together
 - `ui/src/demo.ts` simulation with the same data shape as `/api/events`
 - `ui/src/feed.ts` readings from `/api/events` or the simulation, `ui/src/text.ts` all languages
+- `ui/src/gguf.ts` reads model files, `quant.ts` unpacks weights, `plan.ts` calculates what fits
+- `ui/src/Models.tsx`, `Weights.tsx`, `Connect.tsx`, `Dialog.tsx` the windows over the board
 - `ui/src/board.ts` everything that moves: card places, lines, pan, zoom, fans, light
 - `ui/src/BoardView.tsx`, `Card.tsx`, `Pictures.tsx`, `Panel.tsx`, `App.tsx` what React draws
 - `ui/src/Backdrop.tsx` the motherboard behind the cards, `ui/src/Glyph.tsx` our own icons
-- `tools/demo.py` packs `web/` into `docs/index.html`
+- `docs/index.html` the landing page, written by hand; `tools/demo.py` packs `web/` into `docs/demo/index.html`
 
 ## Rules
 
@@ -32,7 +38,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - The page uses only `react` and `react-dom`. No graph, icon or UI libraries. Ask before adding any package.
 - React renders once per reading. Fans, light, dragging and zoom write to refs in `board.ts` from one `requestAnimationFrame` loop, never through `setState`. Do not give React the attributes `board.ts` writes.
 - No outside requests from the program or the page. Fonts are bundled. No telemetry.
-- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Gpuboard` header check.
+- Listen on 127.0.0.1 by default. Keep the Host check and the `X-Gpuboard` header check. Model files and SSH work only on loopback, see `private` in `main.go`.
+- A new weight format needs a reference from ggml in `ui/test/data/make-quant.py`.
 - Never show a guess as a reading. No sensor means "no sensor".
 - Text goes into all three languages, `en`, `zh` (simplified Chinese) and `ru`. Chinese uses system fonts, Golos has no Chinese glyphs.
 - Do not claim support for hardware nobody has tested; say so in the README.
