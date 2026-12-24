@@ -1,14 +1,11 @@
-// The motherboard under the cards. It is a drawing, not a reading: no text, no numbers, nothing moves.
-// Everything is computed once and joined into a few paths, so it costs almost nothing to draw.
+// The endless motherboard under the cards. It is a drawing, not a reading: no text, no numbers, nothing moves.
+// One tile repeats in all directions; board.ts moves and scales the pattern together with the cards.
 import { memo } from "react";
+import { board } from "./board";
 
 type P = [x: number, y: number];
-type Box = [x: number, y: number, w: number, h: number];
+const T = 1600;
 
-// (0, 0) is the middle of the processor card before anyone moves it.
-const BW = 1900, BH = 1350, CX = 132, CY = 104;
-
-const rect = ([x, y, w, h]: Box) => `M${x} ${y}h${w}v${h}h${-w}z`;
 /** The same polyline moved sideways by d, corners included. */
 function shift(p: P[], d: number): P[] {
   const dir = p.slice(1).map((b, i): P => { const x = b[0] - p[i][0], y = b[1] - p[i][1], l = Math.hypot(x, y); return [x / l, y / l]; });
@@ -18,44 +15,34 @@ function shift(p: P[], d: number): P[] {
     return [x + nx * k, y + ny * k];
   });
 }
+const bundle = (points: P[], count: number, pitch = 9) => Array.from({ length: count }, (_, i) =>
+  "M" + shift(points, (i - (count - 1) / 2) * pitch).map(q => q.map(v => +v.toFixed(1)).join(" ")).join("L")).join("");
+const rect = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
 
-let traces = "", parts = "";
-function bundle(points: P[], count: number, pitch = 9) {
-  for (let i = 0; i < count; i++) {
-    const p = shift(points, (i - (count - 1) / 2) * pitch);
-    traces += "M" + p.map(q => q.map(v => v.toFixed(1)).join(" ")).join("L");
-  }
-}
-const mirror = (p: P[], sx: number, sy: number) => p.map(([x, y]): P => [x * sx, y * sy]);
-
-// From the processor to all sides, straight and at 45 degrees like on a real board.
-for (const sx of [1, -1]) {
-  bundle(mirror([[200, -40], [320, -40], [470, -190], [1010, -190], [1110, -290], [1620, -290]], sx, 1), 7);
-  bundle(mirror([[200, 60], [300, 60], [440, 200], [900, 200], [1040, 340], [1680, 340]], sx, 1), 8);
-  bundle(mirror([[200, 0], [1180, 0], [1260, 80], [1700, 80]], sx, 1), 5, 12);
-  bundle(mirror([[150, 160], [150, 230], [350, 430], [760, 430], [960, 630], [960, 1020]], sx, 1), 8);
-  bundle(mirror([[250, -170], [350, -270], [350, -480], [560, -690], [1120, -690], [1300, -870], [1660, -870]], sx, 1), 7);
-  bundle(mirror([[420, -330], [420, -400], [520, -500], [1240, -500], [1330, -590], [1700, -590]], sx, 1), 5, 11);
-  bundle(mirror([[1120, 500], [1120, 760], [1250, 890], [1250, 1180]], sx, 1), 6);
-  bundle(mirror([[380, 560], [560, 740], [560, 1160]], sx, 1), 6, 11);
-  bundle(mirror([[420, -900], [560, -1040], [1180, -1040], [1280, -1140], [1700, -1140]], sx, 1), 6);
-}
-for (let i = 0; i < 4; i++) bundle([[-105 + i * 70, -160], [-105 + i * 70, -215]], 5);
-for (let i = 0; i < 4; i++) bundle([[-105 + i * 70, 160], [-105 + i * 70, 290]], 5);
-
-// Processor socket, memory slots above it, card slots below, large chips around. Nothing smaller: details pull the eye from the cards.
-parts += rect([-190, -150, 380, 300]);
-for (let i = 0; i < 8; i++) parts += rect([-221 + i * 58, -760, 26, 510]);
-for (let i = 0; i < 6; i++) parts += rect([-300, 310 + i * 128, 600, 28]);
-for (const [x, y, s] of [[1105, 535, 190], [1350, -180, 120], [760, 930, 140], [820, -840, 120], [1470, -710, 100]])
-  for (const sx of [1, -1]) parts += rect([sx * x - s / 2, y - s / 2, s, s]);
+// Bundles leave the tile on the right at the height where they enter on the left, so the seam cannot be seen.
+const traces = [
+  bundle([[0, 180], [280, 180], [420, 320], [900, 320], [1040, 180], [T, 180]], 8),
+  bundle([[0, 780], [220, 780], [390, 610], [760, 610], [930, 780], [T, 780]], 7),
+  bundle([[0, 1240], [660, 1240], [820, 1400], [1220, 1400], [1380, 1240], [T, 1240]], 8),
+  bundle([[1180, 720], [1180, 420], [1290, 310], [1290, 240]], 6),
+  bundle([[655, 270], [655, 170], [725, 100], [725, 40]], 5),
+  bundle([[300, 1180], [300, 1010], [410, 900], [410, 840]], 6),
+  bundle([[980, 1340], [980, 1170], [880, 1070], [880, 900]], 5),
+].join("");
+const parts = [
+  ...Array.from({ length: 6 }, (_, i) => rect(1250 + i * 50, 340, 24, 340)),
+  ...Array.from({ length: 3 }, (_, i) => rect(100, 420 + i * 70, 210, 24)),
+  rect(500, 700, 170, 170), rect(1140, 960, 190, 190), rect(120, 1360, 130, 130), rect(480, 1430, 110, 110), rect(120, 960, 100, 100),
+].join("");
 
 export const Backdrop = memo(function Backdrop() {
   return (
-    <svg id="mobo" aria-hidden="true" viewBox={`${-BW} ${-BH} ${BW * 2} ${BH * 2}`} style={{ left: CX - BW, top: CY - BH, width: BW * 2, height: BH * 2 }}>
-      <rect className="pcb" x={-BW + 1} y={-BH + 1} width={BW * 2 - 2} height={BH * 2 - 2} rx={3} />
-      <path className="traces" d={traces} />
-      <path className="parts" d={parts} />
+    <svg id="mobo" ref={board.backdropRef} aria-hidden="true">
+      <pattern id="tile" ref={board.tileRef} width={T} height={T} patternUnits="userSpaceOnUse">
+        <path className="traces" d={traces} />
+        <path className="parts" d={parts} />
+      </pattern>
+      <rect width="100%" height="100%" fill="url(#tile)" />
     </svg>
   );
 });

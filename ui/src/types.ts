@@ -7,8 +7,12 @@ export type Reading = number | null;
 export interface State {
   time: number;
   version: string;
+  /** "" is this computer, otherwise the SSH address. */
+  machine: string;
   /** Left out when everything is fine. */
-  error?: "no-nvidia-smi" | "nvidia-smi-failed";
+  error?: "no-nvidia-smi" | "nvidia-smi-failed" | "connecting" | "ssh-failed";
+  /** What ssh said. */
+  detail?: string;
   host: Host;
   gpus: GPU[];
   model: Model | null;
@@ -51,6 +55,8 @@ export interface GPU {
 }
 
 export interface Model {
+  /** Ollama reports weights and cache as one number, it is in weights then. */
+  source: "log" | "ollama";
   name: string;
   layersOnGpu: number;
   layersTotal: number;

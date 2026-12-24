@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { board } from "./board";
 import { BoardView } from "./BoardView";
+import { Connect } from "./Connect";
 import { SCENES } from "./demo";
 import { feed, isDemo } from "./feed";
 import { Glyph, Logo } from "./Glyph";
 import { problems } from "./gpu";
+import { Models } from "./Models";
 import { Panel } from "./Panel";
 import { storage } from "./storage";
 import { LANGS, TEXT, type Lang } from "./text";
@@ -19,6 +21,7 @@ export function App() {
   const [lang, setLang] = useState(firstLang), L = TEXT[lang];
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<"logOk" | "logBad" | "logDemo" | null>(null);
+  const [dialog, setDialog] = useState<"models" | "connect" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => feed.start(), []);
@@ -33,6 +36,7 @@ export function App() {
   }, []);
   const send = useCallback(async (f?: File) => {
     if (!f) return;
+    if (/\.gguf$/i.test(f.name)) { setGguf(f); return setDialog("models"); }
     if (isDemo) return say("logDemo");
     try {
       const r = await fetch("api/log", { method: "POST", headers: { "X-Gpuboard": "1" }, body: f });
@@ -43,7 +47,7 @@ export function App() {
   useEffect(() => {
     const over = (e: DragEvent) => e.preventDefault();
     const drop = (e: DragEvent) => { e.preventDefault(); void send(e.dataTransfer?.files[0]); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setSelected(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setSelected(null); };
     addEventListener("dragover", over); addEventListener("drop", drop); addEventListener("keydown", key);
     return () => { removeEventListener("dragover", over); removeEventListener("drop", drop); removeEventListener("keydown", key); };
   }, [send]);
@@ -52,6 +56,8 @@ export function App() {
   if (!online) [status, bad] = [L.offline, true];
   else if (!state) status = L.waiting;
   else if (note) status = L[note];
+  else if (state.error === "connecting") status = L.connecting;
+  else if (state.error === "ssh-failed") [status, bad] = [`${L.sshFailed}: ${state.detail ?? ""}`, true];
   else if (!state.gpus.length) [status, bad] = [state.error === "nvidia-smi-failed" ? L.smiBad : L.noSmi, true];
   else { const all = problems(state, L); [status, bad] = [all[0] || L.allOk, all.length > 0]; }
 
@@ -64,11 +70,13 @@ export function App() {
         <h1><Logo />gpuboard</h1>
         <div className={bad ? "state bad" : "state"}>
           <Glyph name={bad ? "warn" : state ? "ok" : "load"} />
-          <p id="status" aria-live="polite" aria-atomic="true">{(isDemo ? L.sim : "") + status}</p>
+          <p id="status" aria-live="polite" aria-atomic="true">{(isDemo ? L.sim : state?.machine ? state.machine + ": " : "") + status}</p>
         </div>
       </header>
       <div className="bar top">
-        {!isDemo && <button id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span></button>}
+        <button className="word" id="modelsBtn" aria-label={L.models} title={L.models} onClick={() => setDialog("models")}><Glyph name="layers" /><span>{L.models}</span></button>
+        <button className="word" id="connectBtn" aria-label={L.connect} title={L.connect} onClick={() => setDialog("connect")}><Glyph name="link" /><span>{L.connect}</span></button>
+        {!isDemo && <button className="word" id="logBtn" aria-label={L.log} title={L.log} onClick={() => file.current!.click()}><Glyph name="log" /><span>{L.log}</span></button>}
         <span id="langs" role="group" aria-label={L.language}>
           <Glyph name="globe" />
           {LANGS.map(l => <button key={l.id} lang={l.code} aria-pressed={l.id === lang} onClick={() => pickLang(l.id)}>{l.name}</button>)}
@@ -92,6 +100,8 @@ export function App() {
         <button id="fit" onClick={() => board.reset()}><Glyph name="fit" />{L.fit}</button>
         <button id="in" aria-label="+" onClick={() => board.zoom(1.25)}><Glyph name="plus" /></button>
       </div>
+      {dialog === "models" && <Models state={state} lang={lang} L={L} file={gguf} onFile={setGguf} onClose={() => setDialog(null)} />}
+      {dialog === "connect" && <Connect state={state} L={L} onClose={() => setDialog(null)} />}
       {state && open && <Panel key={open + lang} id={open} state={state} history={history} lang={lang} L={L} onClose={() => setSelected(null)} />}
     </>
   );

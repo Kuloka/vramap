@@ -42,6 +42,14 @@ class Feed {
   setScene(scene: Scene) { this.demo.scene = scene; this.accept(this.demo.step()); }
   addCards(d: number) { this.demo.n += d; this.accept(this.demo.step()); }
 
+  /** Shows another machine over SSH, or this one for "". Returns what went wrong, or "". */
+  async setMachine(address: string) {
+    try {
+      const r = await fetch("api/machine", { method: "POST", headers: { "X-Gpuboard": "1" }, body: address });
+      return r.ok ? "" : (await r.text()).trim() || String(r.status);
+    } catch { this.offline(); return ""; }
+  }
+
   offline() { this.set({ ...this.now, online: false }); }
 
   private accept(s: State) {

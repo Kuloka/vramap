@@ -30,7 +30,7 @@ export function Panel({ id, state, history, lang, L, onClose }: Props) {
       add("clock", L.clock, has(g.clock) && fmt(lang, g.clock) + " MHz");
       add("mem", L.mem, has(g.memUsed) && has(g.memTotal) && `${gb(lang, g.memUsed)} ${L.of} ${fmt(lang, g.memTotal / 1024)} ${L.GB}`);
       add("pcie", L.pcie, has(g.width) && `x${g.width}${has(g.widthMax) && g.width < g.widthMax ? ` ${L.of} x${g.widthMax}` : ""}${has(g.gen) ? `, ${L.gen} ${g.gen}` : ""}`);
-      if (d) { add("layers", L.lay, d.layers.replaceAll("-", "–")); add("weights", L.weights, gb(lang, d.weights) + " " + L.GB); add("kv", L.kv, d.kv > 0 && gb(lang, d.kv) + " " + L.GB); }
+      if (d) { add("layers", L.lay, d.layers.replaceAll("-", "–")); add("weights", m?.source === "ollama" ? L.used : L.weights, gb(lang, d.weights) + " " + L.GB); add("kv", L.kv, d.kv > 0 && gb(lang, d.kv) + " " + L.GB); }
       chart = history.get(id) ?? [];
       notes.push(L.lineNote);
       if (!has(g.fan)) notes.push(L.fanNote);
@@ -45,6 +45,7 @@ export function Panel({ id, state, history, lang, L, onClose }: Props) {
     if (m?.layersTotal) add("layers", L.onGpu, `${m.layersOnGpu} ${L.of} ${m.layersTotal}`);
     for (const d of m?.devices ?? []) add(d.gpu < 0 ? "mem" : "gpu", d.gpu < 0 ? d.device : "GPU " + d.gpu, `${gb(lang, d.weights)} ${L.GB}`);
     if (!m) notes.push(L.logHelp);
+    if (m?.source === "ollama") notes.push(L.ollamaNote);
   }
 
   const close = () => { onClose(); board.node(id).card?.focus(); };

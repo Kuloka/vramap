@@ -57,9 +57,9 @@ export class Demo {
       return d;
     });
     return {
-      time: Date.now(), version: "demo", gpus,
+      time: Date.now(), version: "demo", machine: "", gpus,
       host: { cpu: "AMD EPYC 7302P", cpuUtil: idle ? 2 : 14 + this.wob(1, 6) * 5, cpuTemp: idle ? 39 : 52 + this.wob(3, 9) * 2, ramUsed: 18400, ramTotal: 65536 },
-      model: idle || lost ? null : { name: "Llama 3.3 70B Instruct", layersOnGpu: 80, layersTotal: 80, devices },
+      model: idle || lost ? null : { source: "log", name: "Llama 3.3 70B Instruct", layersOnGpu: 80, layersTotal: 80, devices },
     };
   }
 }

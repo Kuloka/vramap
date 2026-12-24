@@ -55,8 +55,8 @@ export function BoardView(props: Props) {
 
   return (
     <div id="space" ref={space} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <Backdrop />
       <div id="world" ref={board.worldRef}>
-        <Backdrop />
         <svg id="lines" aria-hidden="true">{state && <Lines {...props} state={state} />}</svg>
         <div id="cards">{state && <Cards {...props} state={state} />}</div>
       </div>
@@ -98,7 +98,7 @@ function Cards({ state, lang, L, selected, onSelect }: Ready) {
         <RamPicture share={share ?? 0} />
       </Card>
       <Card {...common("model")} kind="model" label={L.model} name={m?.name || L.model}
-        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : "" : isDemo ? L.idle : L.noLog}>
+        sub={m ? m.layersTotal ? `${L.layers} ${m.layersOnGpu} ${L.of} ${m.layersTotal}` : `${gb(lang, m.devices.reduce((a, d) => a + d.weights + d.kv, 0))} ${L.GB}` : isDemo ? L.idle : L.noLog}>
         <ModelPicture state={state} />
       </Card>
       {state.gpus.map(g => (

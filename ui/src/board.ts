@@ -30,6 +30,8 @@ class Node {
 
 export class Board {
   private world: HTMLElement | null = null;
+  private backdrop: SVGSVGElement | null = null;
+  private tile: SVGPatternElement | null = null;
   private cam = { x: 0, y: 0, z: 1 };
   private all = new Map<string, Node>();
   private shown: Node[] = [];
@@ -48,6 +50,8 @@ export class Board {
   }
 
   worldRef = (e: HTMLElement | null) => { this.world = e; };
+  backdropRef = (e: SVGSVGElement | null) => { this.backdrop = e; };
+  tileRef = (e: SVGPatternElement | null) => { this.tile = e; };
 
   node(id: string) {
     let n = this.all.get(id);
@@ -107,7 +111,7 @@ export class Board {
   pan(dx: number, dy: number) { this.cam.x += dx; this.cam.y += dy; this.touched = this.dirty = true; }
 
   zoom(by: number, x = innerWidth / 2, y = innerHeight / 2) {
-    const c = this.cam, z = Math.max(.15, Math.min(2.5, c.z * by)), f = z / c.z;
+    const c = this.cam, z = Math.max(Math.min(.25, c.z), Math.min(2.5, c.z * by)), f = z / c.z;
     c.x = x - (x - c.x) * f; c.y = y - (y - c.y) * f; c.z = z;
     this.touched = this.dirty = true;
   }
@@ -127,6 +131,9 @@ export class Board {
     this.dirty = false;
     const { cam } = this, c = this.node("cpu");
     if (this.world) this.world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.z})`;
+    this.tile?.setAttribute("patternTransform", `translate(${cam.x} ${cam.y}) scale(${cam.z})`);
+    // From far away the lines come close together, so they are drawn weaker.
+    if (this.backdrop) this.backdrop.style.opacity = String(Math.max(.4, Math.min(1, cam.z / .7)));
     for (const n of this.shown) {
       if (n.card) { n.card.style.left = n.x + "px"; n.card.style.top = n.y + "px"; }
       if (!n.path || !n.run || !n.label) continue;
