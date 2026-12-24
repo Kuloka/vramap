@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { Api } from "./Api";
 import { board } from "./board";
 import { BoardView } from "./BoardView";
 import { Chat } from "./Chat";
@@ -39,7 +40,7 @@ export function App() {
   const [start, setStart] = useState<number | null>(() => location.hash === "#start" || (!isDemo && !storage.get("welcome")) ? 0 : null);
   const begun = () => { if (!isDemo) storage.set("welcome", "1"); setStart(null); };
   const [dragging, setDragging] = useState(false);
-  const [dialog, setDialog] = useState<"models" | "connect" | "rules" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
+  const [dialog, setDialog] = useState<"models" | "connect" | "rules" | "api" | null>(location.hash === "#models" ? "models" : null), [gguf, setGguf] = useState<File | null>(null);
   const moved = useSyncExternalStore(board.subscribe, board.isMoved);
   const file = useRef<HTMLInputElement>(null), noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -95,7 +96,7 @@ export function App() {
     const target: Target | null = card ? { on: card.classList.contains("extra") ? "extra" : "card", id: card.dataset.id! } : said ? { on: "message", i: Number(said.dataset.i) } : at.closest(".float") ? { on: "chat" } : at.closest("#space") ? { on: "board" } : null;
     if (target) { e.preventDefault(); openMenu(e.clientX, e.clientY, target); }
   };
-  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click(), connect: () => setDialog("connect"), known: known.map(k => k.address), whole: full };
+  const does = menu && { x: menu.x, y: menu.y, details: setSelected, chat: () => setChat(true), models: () => setDialog("models"), log: () => file.current!.click(), connect: () => setDialog("connect"), api: () => setDialog("api"), known: known.map(k => k.address), whole: full };
 
   return (
     <div className={[isDemo ? "" : "live", start === null ? "" : start ? "start" : "start zero"].join(" ")} onContextMenu={rightClick}>
@@ -147,10 +148,11 @@ export function App() {
       {chat && <Chat state={state} lang={lang} L={L} onClose={() => setChat(false)} onMenu={openMenu} />}
       {lab && start === null && <Lab state={full} status={status} bad={bad} lang={lang} L={L} onSelect={setSelected} onClose={() => setLab(false)} />}
       {menu && <Menu key={menu.x + " " + menu.y} x={menu.x} y={menu.y} items={itemsFor(menu.target, t, lang, L, does!)} L={L} onClose={() => setMenu(null)} />}
-      {dialog === "rules" && <Rules lang={lang} L={L} onClose={() => setDialog(null)} />}
-      {dialog === "connect" && <Connect state={state} lang={lang} L={L} onClose={() => setDialog(null)} />}
+      {dialog === "rules" && <Rules lang={lang} L={L} onApi={() => setDialog("api")} onClose={() => setDialog(null)} />}
+      {dialog === "api" && <Api lang={lang} L={L} onModels={() => setDialog("models")} onClose={() => setDialog(null)} />}
+      {dialog === "connect" && <Connect state={state} lang={lang} L={L} onApi={() => setDialog("api")} onClose={() => setDialog(null)} />}
       {full && open && <Panel key={open + lang} id={open} state={full} history={history} lang={lang} L={L} onClose={() => setSelected(null)}
-        onMenu={openMenu} onModels={() => setDialog("models")} onLog={() => file.current!.click()} />}
+        onMenu={openMenu} onModels={() => setDialog("models")} onApi={() => setDialog("api")} onLog={() => file.current!.click()} />}
       {dragging && <div id="drop"><p>{L.dropHere}</p></div>}
     </div>
   );

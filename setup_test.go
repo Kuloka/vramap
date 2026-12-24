@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -163,6 +164,67 @@ func TestOtherPrograms(t *testing.T) {
 	ask(s, "DELETE", "/api/access", "", true)
 	if _, err := os.Stat(filepath.Join(dir, "api-key")); !os.IsNotExist(err) || hi().Code != http.StatusForbidden {
 		t.Error("still open")
+	}
+}
+
+func TestDoor(t *testing.T) {
+	s := startModel(t, "1")
+	s.access = openAccess(t.TempDir())
+	waitEngine(t, s.engine, "ready")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.door = &door{port: ln.Addr().(*net.TCPAddr).Port}
+	var v struct{ Key, Door string }
+	turn := func(method string) {
+		v.Key, v.Door = "", ""
+		if w := ask(s, method, "/api/access", "", true); json.Unmarshal(w.Body.Bytes(), &v) != nil {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	if turn("POST"); v.Key == "" || v.Door != "" {
+		t.Error("the port is taken, and the page gets an address that leads to another program:", v)
+	}
+	ln.Close()
+	turn("GET")
+	t.Cleanup(func() { s.door.set(false, nil) })
+	at := "http://" + s.door.address()
+	if v.Door != at+"/v1" {
+		t.Fatal(v)
+	}
+	try := func(method, path, key, host string) int {
+		r, _ := http.NewRequest(method, at+path, strings.NewReader(`{"messages":[]}`))
+		r.Header.Set("X-Vramap", "1")
+		r.Header.Set("Authorization", "Bearer "+key)
+		if host != "" {
+			r.Host = host
+		}
+		a, err := http.DefaultClient.Do(r)
+		if err != nil {
+			return 0
+		}
+		a.Body.Close()
+		return a.StatusCode
+	}
+	if c := try("POST", "/v1/chat/completions", v.Key, ""); c != 200 {
+		t.Error("no answer:", c)
+	}
+	if c := try("POST", "/v1/chat/completions", "x", ""); c != 401 {
+		t.Error("wrong key:", c)
+	}
+	if c := try("GET", "/v1/models", v.Key, "evil.example"); c != 403 {
+		t.Error("another host:", c)
+	}
+	for _, p := range []string{"/", "/api/access", "/api/engine", "/api/models", "/api/machine", "/api/events", "/v1/../api/access"} {
+		if c := try("GET", p, v.Key, ""); c != 404 {
+			t.Error("behind the door is more than the model:", p, c)
+		}
+	}
+	key := v.Key
+	turn("DELETE")
+	if c := try("GET", "/v1/models", key, ""); v.Door != "" || c != 0 {
+		t.Error("still open:", v, c)
 	}
 }
 

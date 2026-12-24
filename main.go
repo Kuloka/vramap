@@ -40,6 +40,7 @@ type server struct {
 	engine   *engine
 	tune     *tuner
 	access   *access
+	door     *door
 	rest     rest
 }
 
@@ -253,6 +254,10 @@ func main() {
 		s.store = nil
 	} else if s.store.path != "" {
 		s.access = openAccess(filepath.Dir(s.store.path))
+		if s.loopback {
+			s.door = &door{port: ta.Port + doorStep}
+			s.door.set(s.access.get() != "", s.behindDoor())
+		}
 	}
 	if *sshTo == "" { // the machine that was on the board last time
 		*sshTo = s.store.current()

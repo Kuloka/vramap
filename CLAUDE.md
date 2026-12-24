@@ -22,6 +22,8 @@ A live dark board that shows a home AI server: CPU, memory, model and GPUs as mo
 - `engine.go` starts one model file with llama-server. The engine measures the memory and places the layers itself (`--fit`), never give it our own layer numbers; `layout` only picks the fewest cards and the reserve from its measurement, `warm` answers short questions before "ready". To test several cards on one: `GGML_CUDA_DEVICES=8`
 - `engineOptions` in `engine.go` is all the user may decide about a start: rules of cards by GPU ID, reserve, 8-bit cache, guessing ahead. `sleep` takes the model out but remembers it, `wake` brings it back, `block` forbids that while a program from the rules or the search works
 - `access.go` the address `/v1` for other programs: only loopback, only with the key from the file `api-key`, never in the settings file. It is the one path without the `X-Vramap` check, the key stands in for it
+- `door.go` a second address with nothing but `/v1`, open while there is a key. A tunnel to somebody's server may lead only here, never to the port of the board
+- `ui/src/Api.tsx` the window that connects the model to a site or a program, `examples.ts` the texts to copy; `examples.test.ts` starts them as they are
 - `setup.go` profiles and rules, and the watcher that follows them every two seconds. `tune.go` measures several options; another one wins only beyond the spread of the repeats
 - `ui/src/setup.ts` all of this on the page, `Rules.tsx` its window, the rest is in `Fit` and `Launch` in `Models.tsx`
 - `chat.go` test chat: lists models of Ollama and llama-server on this computer, streams one answer; the page names a server, never an address

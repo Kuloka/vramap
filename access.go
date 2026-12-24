@@ -103,8 +103,9 @@ func (s *server) accesses(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	s.door.set(s.access.get() != "", s.behindDoor())
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"key": s.access.get(), "url": "http://" + r.Host + "/v1"})
+	_ = json.NewEncoder(w).Encode(map[string]any{"key": s.access.get(), "url": "http://" + r.Host + "/v1", "door": s.door.url()})
 }
 
 func apiError(w http.ResponseWriter, code int, text string) {

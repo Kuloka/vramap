@@ -91,12 +91,22 @@ All of this is in Models, Will it fit, and nothing has to be touched for a norma
 
 The Rules button. Everything here is off until you turn it on, and works without an open page.
 
-- **Access for other programs:** a code editor, a bot or another chat on this computer gets one address, `http://127.0.0.1:7070/v1`, and a key, in the OpenAI format. It leads to the model started by vramap, whichever it is. Programs on other computers cannot use it.
+- **Access for other programs:** a code editor, a bot or another chat on this computer gets one address, `http://127.0.0.1:7070/v1`, and a key, in the OpenAI format. It leads to the model started by vramap, whichever it is. Programs on other computers cannot use it, except through the tunnel below.
 - **Idle model:** after the chosen time without a question it leaves the memory. The next question loads it again, that takes as long as a start.
 - **Pause when hot:** new questions wait until the cards are 8 °C cooler, from other programs too.
 - **While a program runs:** when a game or another program from your list starts, the model frees the cards or switches to a profile. When it closes, the model comes back.
 
 The rules cover the model that vramap has started, not the ones in Ollama.
+
+## Connect the AI to your site
+
+Start a model in Models, then open Connect, "Show how". Turn the access on, press Check, and copy what you need:
+
+- **A site or a program on this computer:** two lines for `.env`. The OpenAI libraries for JavaScript and Python read them by themselves, so a site that already works with OpenAI needs no other change.
+- **A site on a server:** one `ssh` command leads the model there. It uses a separate address, `http://127.0.0.1:7080/v1`, with nothing behind it but the model. The board, the model files and SSH cannot be reached through it. The site has the AI while this computer is on.
+- **No site yet:** a ready one with a chat, in one file without packages.
+
+Keep the key on the server of the site and never put it into the page. The model answers one question at a time. Before opening the site to everyone, add a sign-in or a limit of questions. After vramap itself is started again, start the model again too.
 
 ## Test chat
 

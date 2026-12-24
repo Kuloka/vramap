@@ -9,7 +9,7 @@ import { LIMITS, talk, type TalkState } from "./talk";
 import type { Lang, Text } from "./text";
 
 export type Target = { on: "board" | "chat" | "cooldown" | "pick" } | { on: "card"; id: string } | { on: "extra"; id: string } | { on: "line"; id: string } | { on: "message"; i: number };
-export interface Does { x: number; y: number; details: (id: string) => void; chat: () => void; models: () => void; log: () => void; connect: () => void; /** Remembered machines. */ known: string[]; whole: Whole | null }
+export interface Does { x: number; y: number; details: (id: string) => void; chat: () => void; models: () => void; log: () => void; connect: () => void; api: () => void; /** Remembered machines. */ known: string[]; whole: Whole | null }
 
 const copy = (text: string) => { void navigator.clipboard.writeText(text).catch(() => { /* the text can still be selected */ }); };
 
@@ -63,7 +63,7 @@ export function itemsFor(target: Target, t: TalkState, lang: Lang, L: Text, does
       ...(does.whole?.gpus.some(g => g.id === target.id) ? [{ label: L.lineTo, icon: "pcie" as const, sub: lineTo(target.id) }] : []),
       ...ruleFor(target.id),
       ...(target.id.startsWith("cpu ") ? [{ label: L.takeOff, icon: "close" as const, run: () => void feed.beside(target.id.slice(4), false) }] : []),
-      ...(target.id === "model" ? [{ label: L.lookInside, icon: "weights" as const, run: does.models }, ...profiles, ...(isDemo ? [] : [{ label: L.chatTitle, icon: "chat" as const, run: does.chat }, { label: L.log, icon: "log" as const, run: does.log }])] : []),
+      ...(target.id === "model" ? [{ label: L.lookInside, icon: "weights" as const, run: does.models }, ...profiles, ...(isDemo ? [] : [{ label: L.chatTitle, icon: "chat" as const, run: does.chat }, { label: L.api, icon: "link" as const, run: does.api }, { label: L.log, icon: "log" as const, run: does.log }])] : []),
       ...(ai.length && target.id !== "ram" && !target.id.startsWith("cpu") && !target.id.includes("|") ? [null, ...ai] : []),
     ];
     case "message": {

@@ -9,7 +9,7 @@ export interface Profile { name: string; options: Options }
 export interface Rules { profiles: Profile[]; /** Minutes, 0 is never. */ idle: number; programs: { program: string; profile: string }[] }
 export interface TuneRow { key: "auto" | "all" | "wide" | "small" | "draft"; options: Options; state: string; first: number; talk: number; low: number; high: number; code: number; cards: number; outside: number }
 export interface Tune { state: "off" | "running" | "done" | "failed" | "stopped"; name: string; rows: TuneRow[]; best: number; left?: number }
-export interface SetupState { options: Options; rules: Rules; access: { key: string; url: string } | null; tune: Tune | null; /** Why the last change was not saved. */ problem: string }
+export interface SetupState { options: Options; rules: Rules; access: { key: string; url: string; /** Leads only to /v1, "" while it is shut, see door.go. */ door?: string } | null; tune: Tune | null; /** Why the last change was not saved. */ problem: string }
 
 const HEAD = { "X-Vramap": "1" };
 export const KEEP = [1024, 2048, 4096, 8192, 16384], IDLE = [0, 5, 15, 30, 60, 120], SPARES = [256, 512, 1024, 2048, 4096];

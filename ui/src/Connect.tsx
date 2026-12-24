@@ -11,7 +11,7 @@ import type { State } from "./types";
 
 const windows = /Windows/.test(navigator.userAgent);
 
-export function Connect({ state, lang, L, onClose }: { state: State | null; lang: Lang; L: Text; onClose: () => void }) {
+export function Connect({ state, lang, L, onApi, onClose }: { state: State | null; lang: Lang; L: Text; onApi: () => void; onClose: () => void }) {
   const [address, setAddress] = useState(storage.get("ssh") ?? ""), [error, setError] = useState("");
   const machine = state?.machine ?? "", cards = state && !isDemo ? state.gpus : [];
   const [known, setKnown] = useState<Known | null>(null), live = !!machine && !state?.error, beside = state?.beside?.map(b => b.machine) ?? [];
@@ -29,6 +29,7 @@ export function Connect({ state, lang, L, onClose }: { state: State | null; lang
     <Dialog small title={L.connectTitle} L={L} onClose={onClose}>
       <div className="scroll">
         {isDemo && <section><p className="plain">{L.demoConnect}</p>{!window.VRAMAP_DEMO && <p><a href="./">{L.back}</a></p>}</section>}
+        {!isDemo && <section><h3>{L.api}</h3><p>{L.apiWhat}</p><div className="row"><button className="main" id="toApi" onClick={onApi}><Glyph name="link" />{L.apiHow}</button></div></section>}
         <section>
           <h3>{L.thisPc}</h3>
           {!machine && !isDemo && (found || <p className="bad">{state?.error === "nvidia-smi-failed" ? L.smiBad : state?.error ? L.noSmi : L.none}</p>)}

@@ -7,7 +7,7 @@ import { LIMITS, talk } from "./talk";
 import type { Lang, Text } from "./text";
 
 /** Access for other programs, and what vramap does by itself. */
-export function Rules({ L, onClose }: { lang: Lang; L: Text; onClose: () => void }) {
+export function Rules({ L, onApi, onClose }: { lang: Lang; L: Text; onApi: () => void; onClose: () => void }) {
   const { rules, access, problem } = useSyncExternalStore(setup.subscribe, setup.snapshot), t = useSyncExternalStore(talk.subscribe, talk.snapshot);
   const [program, setProgram] = useState(""), [profile, setProfile] = useState("");
   useEffect(() => { void setup.load(); }, []);
@@ -23,6 +23,7 @@ export function Rules({ L, onClose }: { lang: Lang; L: Text; onClose: () => void
           <section id="access">
             <h3>{L.access}</h3>
             <p>{L.accessNote}</p>
+            <div className="row"><button onClick={onApi}><Glyph name="more" />{L.apiHow}</button></div>
             {access?.key ? <>
               <p className="plain">{L.accessUrl}</p><Command text={access.url} L={L} />
               <p className="plain">{L.accessKey}</p><Command text={access.key} L={L} />
