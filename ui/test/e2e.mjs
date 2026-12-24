@@ -39,6 +39,16 @@ for (let i = 0; i < 100; i++) try { await fetch(base + "api/hello"); break; } ca
 const pickFake = async p => { await p.click(".float .pick:not(:disabled)"); await p.until("(()=>{const b=[...document.querySelectorAll('#menu button')].find(b=>b.textContent.startsWith('fake'));b?.click();return !!b})()"); await p.until("document.querySelector('.float .pick').textContent.includes('fake')"); };
 const c = await chrome(), text = s => `(document.querySelector(${JSON.stringify(s)})?.innerText ?? "")`;
 const checks = {
+  // p.click presses from the code, a mouse can still go through a button to what lies under it.
+  async "a mouse reaches every button and card on the board"() {
+    let p;
+    for (const [w, h] of [[1400, 900], [1024, 768], [390, 844]]) for (const q of ["", "?demo"]) {
+      p = await c.page({ w, h, mobile: w < 500 }); await p.goto(base + q); await p.until("document.querySelector('.card')"); await sleep(900);
+      const [seen, under] = await p.eval(`(()=>{let n=0;const bad=[];for(const b of document.querySelectorAll("button,.card")){if(!b.checkVisibility())continue;const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(x<0||y<0||x>innerWidth||y>innerHeight)continue;n++;const t=document.elementFromPoint(x,y);if(!b.contains(t))bad.push((b.id||b.className||b.textContent)+" under "+(t?.id||t?.className||t?.tagName))}return [n,bad]})()`);
+      assert.ok(seen > 8, `only ${seen} buttons at ${w} ${q}`); assert.deepEqual(under, [], `${w} ${q}`);
+    }
+    return p;
+  },
   async "a cut model is one, it starts after a refusal and stops"() {
     const p = await c.page(); await p.goto(base); await p.until("document.querySelector('.card')"); await p.click("#modelsBtn"); await p.until("[...document.querySelectorAll('.list button')].some(b=>b.textContent.startsWith('cut'))");
     assert.equal(await p.eval("[...document.querySelectorAll('.list button')].filter(b=>b.textContent.startsWith('cut')).length"), 1);
